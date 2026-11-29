@@ -1,0 +1,234 @@
+\ProvidesPackage{beamerthemeBKModern}[2026/11/29 Academic HCMUT Beamer Theme]
+
+\RequirePackage{tikz}
+\RequirePackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\RequirePackage{booktabs}
+\RequirePackage{colortbl}
+
+% --- Color Palette (HCMUT Navy + Clean Cyan Accent) ---
+\definecolor{bknavy}{RGB}{11, 37, 79}       % #0B254F - Deep Academic Navy
+\definecolor{bkblue}{RGB}{0, 82, 165}       % #0052A5 - BK Royal Blue
+\definecolor{bkcyan}{RGB}{0, 159, 212}      % #009FD4 - Clean Cyan Accent
+\definecolor{bklite}{RGB}{248, 250, 252}    % #F8FAFC - Soft Surface
+\definecolor{bkborder}{RGB}{226, 232, 240}  % #E2E8F0 - Hairline Border
+\definecolor{bkdark}{RGB}{15, 23, 42}       % #0F172A - Ink Text
+\definecolor{bkmuted}{RGB}{71, 85, 105}     % #475569 - Secondary Text
+\definecolor{bkbluebg}{RGB}{239, 246, 255}  % #EFF6FF - Soft Blue Callout
+\definecolor{bkcyanbg}{RGB}{232, 247, 252}  % #E8F7FC - Pill Badge Tint
+\definecolor{bkgreen}{RGB}{21, 128, 61}     % #15803D - Pass Green
+\definecolor{bkgreenbg}{RGB}{240, 253, 244} % #F0FDF4 - Highlight Tint
+
+% --- Beamer Base Settings ---
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=0.9cm, text margin right=0.9cm}
+
+\setbeamercolor{normal text}{fg=bkdark, bg=white}
+\setbeamercolor{structure}{fg=bknavy}
+\setbeamercolor{frametitle}{fg=bknavy}
+\setbeamercolor{itemize item}{fg=bkcyan}
+\setbeamercolor{itemize subitem}{fg=bkblue}
+\setbeamercolor{enumerate item}{fg=bkblue}
+\setbeamerfont{frametitle}{size=\Large, series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\footnotesize, series=\normalfont}
+
+\setbeamertemplate{itemize item}{\raisebox{0.15ex}{\tiny$\blacksquare$}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.15ex}{\tiny$\bullet$}}
+
+% --- Two-digit page helper ---
+\newcommand{\twodigit}[1]{\ifnum#1<10 0\fi\number#1}
+
+% --- Breadcrumb & Kicker State ---
+\newcommand{\bkcrumb}{ĐỀ TÀI 9 · KỸ THUẬT SIÊU CAO TẦN}
+\newcommand{\setcrumb}[1]{\renewcommand{\bkcrumb}{#1}}
+\newcommand{\bkkicker}{}
+\newcommand{\setkicker}[1]{\renewcommand{\bkkicker}{#1}}
+
+% --- Top Bar + Breadcrumb Headline ---
+\setbeamertemplate{headline}{%
+    \ifnum\thepage>1\relax
+    \begin{tikzpicture}[remember picture, overlay]
+        \shade[left color=bknavy, right color=bkcyan]
+            (current page.north west) rectangle ([yshift=-0.07cm]current page.north east);
+    \end{tikzpicture}%
+    \begin{beamercolorbox}[wd=\paperwidth, ht=0.40cm, dp=0.04cm, leftskip=0.9cm, rightskip=0.9cm]{normal text}%
+        {\fontsize{6.6}{8}\selectfont\bfseries\color{bkcyan}\MakeUppercase{\bkcrumb}}%
+        \hfill%
+        {\fontsize{6.6}{8}\selectfont\color{bkmuted}\twodigit{\insertframenumber}\ /\ \twodigit{\inserttotalframenumber}}%
+    \end{beamercolorbox}%
+    \fi
+}
+
+% --- Editorial Frame Title (Title + Subtitle + Short Cyan Rule) ---
+\setbeamertemplate{frametitle}{%
+    \vspace{-0.06cm}%
+    {\usebeamerfont{frametitle}\color{bknavy}\insertframetitle\par}%
+    \ifx\insertframesubtitle\@empty\else
+        \vspace{0.02cm}{\usebeamerfont{framesubtitle}\color{bkmuted}\insertframesubtitle\par}%
+    \fi
+    \vspace{-0.04cm}%
+    {\color{bkcyan}\rule{1.2cm}{1.6pt}}%
+    \vspace{-0.28cm}%
+}
+
+% --- Academic Footline with BK Logo (bottom-left, matching BK template) ---
+\setbeamertemplate{footline}{%
+    \begin{beamercolorbox}[wd=\paperwidth, ht=0.58cm, dp=0.10cm]{normal text}%
+        \begin{tikzpicture}[remember picture, overlay]
+            \draw[bkblue!75, line width=0.8pt]
+                ([xshift=0.9cm, yshift=0.60cm]current page.south west) --
+                ([xshift=-0.9cm, yshift=0.60cm]current page.south east);
+            \node[anchor=west] at ([xshift=0.88cm, yshift=0.30cm]current page.south west) {%
+                \includegraphics[height=0.40cm]{../latex/images/logo_BK.png}%
+            };
+            \node[anchor=west, align=left, font=\fontsize{6.5}{7.6}\selectfont\color{bknavy}]
+                at ([xshift=1.42cm, yshift=0.30cm]current page.south west) {%
+                \textbf{Bộ môn Viễn thông · Khoa Điện - Điện tử}\\
+                \color{bkmuted}Trường Đại học Bách khoa – ĐHQG TP.HCM
+            };
+            \node[anchor=east, align=right, font=\fontsize{6.5}{7.6}\selectfont\color{bknavy}]
+                at ([xshift=-0.9cm, yshift=0.30cm]current page.south east) {%
+                \textbf{KTSCT 2026 · Đề tài 9}\\
+                \color{bkmuted}Trang \twodigit{\insertframenumber}\ /\ \twodigit{\inserttotalframenumber}
+            };
+        \end{tikzpicture}%
+    \end{beamercolorbox}%
+}
+
+% --- Clean White Academic Card (Top Accent Bar, NO protruding badge) ---
+\newtcolorbox{bkcard}[2][]{%
+    enhanced,
+    colback=white,
+    colframe=bkborder,
+    boxrule=0.6pt,
+    arc=4pt,
+    borderline north={1.8pt}{0pt}{bkcyan},
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before title={},
+    title={#2},
+    coltitle=bknavy,
+    colbacktitle=white,
+    fonttitle=\footnotesize\bfseries,
+    boxed title style={empty},
+    attach title to upper={\par\vspace{0.06cm}},
+    #1
+}
+
+% --- Clean White Figure Frame ---
+\newtcolorbox{figbox}[1][]{%
+    enhanced,
+    colback=white,
+    colframe=bkborder,
+    boxrule=0.6pt,
+    arc=4pt,
+    left=5pt, right=5pt, top=5pt, bottom=5pt,
+    #1
+}
+
+% --- Soft Callout / Formula Box ---
+\newtcolorbox{bkeqbox}[1][]{%
+    enhanced,
+    colback=bkbluebg,
+    colframe=bkblue!35,
+    boxrule=0.5pt,
+    arc=3pt,
+    borderline west={2.5pt}{0pt}{bkblue},
+    left=8pt, right=8pt, top=4pt, bottom=4pt,
+    #1
+}
+
+% --- Table of Contents Card (Digital Twin dt-02 style) ---
+\newcommand{\toccard}[3]{%
+    \begin{tcolorbox}[
+        enhanced,
+        colback=white,
+        colframe=bkborder,
+        boxrule=0.6pt,
+        arc=5pt,
+        borderline south={2pt}{0pt}{bkcyan},
+        left=10pt, right=10pt, top=7pt, bottom=9pt,
+        height=2.45cm, valign=top
+    ]
+        {\fontsize{15}{17}\selectfont\bfseries\color{bkcyan}#1}\\[0.10cm]
+        {\small\bfseries\color{bknavy}#2}\\[0.06cm]
+        {\scriptsize\color{bkmuted}#3}
+    \end{tcolorbox}%
+}
+
+% --- Numbered Agenda Item for Section Dividers (dt-03 style) ---
+\newcommand{\agendaitem}[2]{%
+    \noindent
+    \begin{tcolorbox}[
+        enhanced, nobeforeafter,
+        colback=bkcyanbg, colframe=bkcyanbg,
+        arc=2pt, boxrule=0pt,
+        width=0.58cm, height=0.46cm,
+        left=0pt, right=0pt, top=0pt, bottom=0pt,
+        halign=center, valign=center
+    ]
+        {\scriptsize\bfseries\color{bkblue}#1}
+    \end{tcolorbox}%
+    \hspace{0.2cm}%
+    \begin{minipage}[c]{5.1cm}
+        \footnotesize\color{bkdark}#2
+    \end{minipage}\par\vspace{0.22cm}%
+}
+
+% --- Metric KPI Box ---
+\newcommand{\metricbox}[2]{%
+    \begin{tcolorbox}[
+        enhanced,
+        colback=white,
+        colframe=bkborder,
+        boxrule=0.6pt,
+        arc=4pt,
+        borderline north={1.8pt}{0pt}{bkblue},
+        left=5pt, right=5pt, top=5pt, bottom=5pt,
+        halign=center
+    ]
+        {\normalsize\bfseries\color{bknavy}#1}\\[0.03cm]
+        {\fontsize{6.6}{8}\selectfont\color{bkmuted}#2}
+    \end{tcolorbox}%
+}
+
+% --- Section Divider Frame (Digital Twin dt-03 + BK Footer) ---
+\newcommand{\sectiondivider}[4]{%
+    \setcrumb{ĐỀ TÀI 9 · CHƯƠNG #1}%
+    \begin{frame}[plain]
+        \begin{tikzpicture}[remember picture, overlay]
+            \fill[bknavy] (current page.north west) rectangle ([xshift=8.6cm]current page.south west);
+            \shade[left color=bknavy, right color=bkcyan]
+                (current page.north west) rectangle ([yshift=-0.08cm]current page.north east);
+            \node[anchor=north west, text=bkcyan, font=\fontsize{52}{56}\selectfont\bfseries]
+                at ([xshift=1.1cm, yshift=-1.4cm]current page.north west) {#1};
+            \draw[bkcyan, line width=2pt]
+                ([xshift=1.15cm, yshift=-3.45cm]current page.north west) --
+                ([xshift=2.25cm, yshift=-3.45cm]current page.north west);
+            \node[anchor=north west, text=white, font=\Large\bfseries, text width=6.6cm, align=left]
+                at ([xshift=1.1cm, yshift=-3.85cm]current page.north west) {#2};
+            \node[anchor=north west, text=white!75, font=\footnotesize, text width=6.6cm, align=left]
+                at ([xshift=1.1cm, yshift=-5.35cm]current page.north west) {#3};
+            % Right panel content
+            \node[anchor=north west, text width=6.0cm]
+                at ([xshift=9.3cm, yshift=-2.3cm]current page.north west) {%
+                    {\small\bfseries\color{bknavy}Nội dung trình bày}\\[0.35cm]
+                    #4
+                };
+            % Bottom BK Footer across divider
+            \draw[bkcyan!80, line width=0.8pt]
+                ([xshift=0.9cm, yshift=0.72cm]current page.south west) --
+                ([xshift=-0.9cm, yshift=0.72cm]current page.south east);
+            \node[anchor=west] at ([xshift=0.85cm, yshift=0.36cm]current page.south west) {%
+                \includegraphics[height=0.42cm]{../latex/images/logo_BK.png}%
+            };
+            \node[anchor=west, font=\fontsize{6.6}{8}\selectfont\color{white!85}]
+                at ([xshift=1.42cm, yshift=0.36cm]current page.south west) {%
+                \textbf{Bộ môn Viễn thông · Khoa Điện - Điện tử, HCMUT}
+            };
+            \node[anchor=east, font=\fontsize{6.6}{8}\selectfont\color{bkmuted}]
+                at ([xshift=-0.9cm, yshift=0.36cm]current page.south east) {%
+                KTSCT 2026 · Trang \twodigit{\insertframenumber}\ /\ \twodigit{\inserttotalframenumber}
+            };
+        \end{tikzpicture}
+    \end{frame}%
+}

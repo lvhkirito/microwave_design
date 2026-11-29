@@ -1,0 +1,175 @@
+\ProvidesPackage{beamerthemeHCMUT}[2026/11/29 Official-Style HCMUT Beamer Theme]
+
+\usetheme{Madrid}
+\useinnertheme{rounded}
+\usecolortheme{default}
+
+\RequirePackage{tikz}
+\RequirePackage{booktabs}
+\RequirePackage{colortbl}
+
+% --- HCMUT Official Academic Blue Palette ---
+\definecolor{hcmutdark}{RGB}{11, 30, 54}      % #0B1E36 - Left footer
+\definecolor{hcmutmid}{RGB}{18, 50, 84}       % #123254 - Center footer
+\definecolor{hcmutblue}{RGB}{27, 73, 120}     % #1B4978 - Header, right footer, titles
+\definecolor{hcmutcyan}{RGB}{120, 192, 224}   % #78C0E0 - Subtle wireframe grid
+\definecolor{hcmutpale}{RGB}{235, 245, 252}   % #EBF5FC - Block fill
+\definecolor{hcmutgreen}{RGB}{21, 128, 61}    % #15803D - Pass/highlight
+\definecolor{hcmutgreenbg}{RGB}{240, 253, 244}
+
+% --- Pastel Mosaic Colors for Title Slide ---
+\definecolor{tri1}{RGB}{152, 214, 240}
+\definecolor{tri2}{RGB}{184, 212, 226}
+\definecolor{tri3}{RGB}{204, 208, 212}
+\definecolor{tri4}{RGB}{226, 241, 249}
+\definecolor{tri5}{RGB}{180, 198, 208}
+
+% --- Apply Colors to Beamer Elements ---
+\setbeamercolor{structure}{fg=hcmutblue}
+\setbeamercolor{palette primary}{bg=hcmutblue, fg=white}
+\setbeamercolor{palette secondary}{bg=hcmutmid, fg=white}
+\setbeamercolor{palette tertiary}{bg=hcmutdark, fg=white}
+\setbeamercolor{palette quaternary}{bg=hcmutdark, fg=white}
+
+\setbeamercolor{frametitle}{bg=hcmutblue, fg=white}
+\setbeamercolor{title}{fg=hcmutblue}
+\setbeamercolor{subtitle}{fg=hcmutmid}
+\setbeamercolor{author}{fg=black}
+\setbeamercolor{institute}{fg=black}
+\setbeamercolor{date}{fg=black}
+
+\setbeamercolor{block title}{bg=hcmutblue, fg=white}
+\setbeamercolor{block body}{bg=hcmutpale, fg=black}
+\setbeamercolor{block title alerted}{bg=hcmutdark, fg=white}
+\setbeamercolor{block body alerted}{bg=hcmutgreenbg, fg=black}
+\setbeamercolor{block title example}{bg=hcmutgreen, fg=white}
+\setbeamercolor{block body example}{bg=hcmutgreenbg, fg=black}
+
+% --- Clean Navigation & Margins ---
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=1.15cm, text margin right=1.15cm}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{itemize items}[ball]
+\setbeamertemplate{enumerate items}[ball]
+\setbeamertemplate{section in toc}[ball]
+
+% --- Frametitle Bar (Full-Width HCMUT Blue, crisp white title) ---
+\setbeamertemplate{frametitle}{%
+    \nointerlineskip%
+    \begin{beamercolorbox}[wd=\paperwidth, ht=0.88cm, dp=0.22cm, leftskip=0.6cm, rightskip=0.6cm]{frametitle}%
+        \usebeamerfont{frametitle}\bfseries\insertframetitle%
+    \end{beamercolorbox}%
+}
+
+% --- 3-Segment Madrid Footline ---
+\setbeamertemplate{footline}{%
+    \leavevmode%
+    \hbox{%
+        \begin{beamercolorbox}[wd=.333333\paperwidth, ht=2.4ex, dp=1ex, center]{palette tertiary}%
+            \usebeamerfont{author in head/foot}\insertshortauthor
+        \end{beamercolorbox}%
+        \begin{beamercolorbox}[wd=.333333\paperwidth, ht=2.4ex, dp=1ex, center]{palette secondary}%
+            \usebeamerfont{title in head/foot}\insertshorttitle
+        \end{beamercolorbox}%
+        \begin{beamercolorbox}[wd=.333333\paperwidth, ht=2.4ex, dp=1ex, right]{palette primary}%
+            \usebeamerfont{date in head/foot}\insertshortdate{}\hspace*{1.8em}%
+            \insertframenumber{} / \inserttotalframenumber\hspace*{1.2ex}%
+        \end{beamercolorbox}%
+    }%
+    \vskip0pt%
+}
+
+% --- Helper: Wireframe Triangle Lattice (Content & End Slides) ---
+\newcommand{\hcmutwireframebg}{%
+    \begin{tikzpicture}[remember picture, overlay]
+        \begin{scope}[shift={(current page.south west)}, draw=hcmutcyan!75, line width=0.45pt]
+            % Left chevron wireframe lattice
+            \def\s{1.05}
+            \def\h{0.91}
+            \foreach \r/\cmax in {0/2, 1/2, 2/3, 3/2, 4/2, 5/1, 6/1} {
+                \foreach \c in {0,...,\cmax} {
+                    \pgfmathsetmacro{\x}{\c*\s - 0.55*\s + mod(\r,2)*0.5*\s}
+                    \pgfmathsetmacro{\y}{\r*\h}
+                    \draw (\x,\y) -- (\x+\s,\y) -- (\x+0.5*\s,\y+\h) -- cycle;
+                }
+            }
+        \end{scope}
+        \begin{scope}[shift={(current page.south east)}, xscale=-1, draw=hcmutcyan!75, line width=0.45pt]
+            % Right chevron wireframe lattice (mirrored)
+            \def\s{1.05}
+            \def\h{0.91}
+            \foreach \r/\cmax in {2/1, 3/1, 4/2, 5/2, 6/3, 7/2, 8/2} {
+                \foreach \c in {0,...,\cmax} {
+                    \pgfmathsetmacro{\x}{\c*\s - 0.55*\s + mod(\r,2)*0.5*\s}
+                    \pgfmathsetmacro{\y}{\r*\h}
+                    \draw (\x,\y) -- (\x+\s,\y) -- (\x+0.5*\s,\y+\h) -- cycle;
+                }
+            }
+        \end{scope}
+        % BK Logo at bottom-right above footline (exact position from HCMUT template)
+        \node[anchor=south east, inner sep=0pt] at ([xshift=-0.22cm, yshift=0.42cm]current page.south east) {%
+            \includegraphics[height=0.62cm]{../latex/images/logo_BK.png}%
+        };
+    \end{tikzpicture}%
+}
+
+% --- Helper: Pastel Filled Triangle Mosaic (Title Slide Only) ---
+\newcommand{\hcmuttitlebg}{%
+    \begin{tikzpicture}[remember picture, overlay]
+        \def\s{1.15}
+        \def\h{0.996}
+        % Left pastel mosaic
+        \begin{scope}[shift={(current page.south west)}]
+            \fill[tri1, opacity=0.45] (0,0) -- (\s,0) -- (0.5*\s,\h) -- cycle;
+            \fill[tri4, opacity=0.70] (0,0) -- (0.5*\s,\h) -- (-0.5*\s,\h) -- cycle;
+            \fill[tri2, opacity=0.55] (0.5*\s,\h) -- (1.5*\s,\h) -- (\s,2*\h) -- cycle;
+            \fill[tri4, opacity=0.65] (-0.5*\s,\h) -- (0.5*\s,\h) -- (0,2*\h) -- cycle;
+            \fill[tri3, opacity=0.45] (0,2*\h) -- (\s,2*\h) -- (0.5*\s,3*\h) -- cycle;
+            \fill[tri1, opacity=0.35] (\s,2*\h) -- (2*\s,2*\h) -- (1.5*\s,3*\h) -- cycle;
+            \fill[tri5, opacity=0.55] (0.5*\s,3*\h) -- (1.5*\s,3*\h) -- (\s,4*\h) -- cycle;
+            \fill[tri4, opacity=0.60] (-0.5*\s,3*\h) -- (0.5*\s,3*\h) -- (0,4*\h) -- cycle;
+            \fill[tri2, opacity=0.65] (0,4*\h) -- (\s,4*\h) -- (0.5*\s,5*\h) -- cycle;
+            \fill[tri1, opacity=0.50] (\s,4*\h) -- (2*\s,4*\h) -- (1.5*\s,5*\h) -- cycle;
+            \fill[tri4, opacity=0.60] (1.5*\s,5*\h) -- (2.5*\s,5*\h) -- (2*\s,6*\h) -- cycle;
+            \fill[tri3, opacity=0.55] (0.5*\s,5*\h) -- (1.5*\s,5*\h) -- (\s,6*\h) -- cycle;
+            \fill[tri1, opacity=0.55] (0,6*\h) -- (\s,6*\h) -- (0.5*\s,7*\h) -- cycle;
+            \fill[tri2, opacity=0.45] (\s,6*\h) -- (2*\s,6*\h) -- (1.5*\s,7*\h) -- cycle;
+            \fill[tri4, opacity=0.75] (0.5*\s,7*\h) -- (1.5*\s,7*\h) -- (\s,8*\h) -- cycle;
+            \fill[tri1, opacity=0.40] (-0.5*\s,7*\h) -- (0.5*\s,7*\h) -- (0,8*\h) -- cycle;
+            \fill[tri5, opacity=0.40] (0,8*\h) -- (\s,8*\h) -- (0.5*\s,9*\h) -- cycle;
+        \end{scope}
+        % Right pastel mosaic (mirrored)
+        \begin{scope}[shift={(current page.south east)}, xscale=-1]
+            \fill[tri4, opacity=0.70] (0,0) -- (\s,0) -- (0.5*\s,\h) -- cycle;
+            \fill[tri1, opacity=0.55] (0.5*\s,\h) -- (1.5*\s,\h) -- (\s,2*\h) -- cycle;
+            \fill[tri2, opacity=0.50] (1.5*\s,\h) -- (2.5*\s,\h) -- (2*\s,2*\h) -- cycle;
+            \fill[tri3, opacity=0.55] (0,2*\h) -- (\s,2*\h) -- (0.5*\s,3*\h) -- cycle;
+            \fill[tri5, opacity=0.50] (\s,2*\h) -- (2*\s,2*\h) -- (1.5*\s,3*\h) -- cycle;
+            \fill[tri1, opacity=0.60] (0.5*\s,3*\h) -- (1.5*\s,3*\h) -- (\s,4*\h) -- cycle;
+            \fill[tri4, opacity=0.65] (1.5*\s,3*\h) -- (2.5*\s,3*\h) -- (2*\s,4*\h) -- cycle;
+            \fill[tri2, opacity=0.55] (0,4*\h) -- (\s,4*\h) -- (0.5*\s,5*\h) -- cycle;
+            \fill[tri4, opacity=0.55] (\s,4*\h) -- (2*\s,4*\h) -- (1.5*\s,5*\h) -- cycle;
+            \fill[tri3, opacity=0.50] (0.5*\s,5*\h) -- (1.5*\s,5*\h) -- (\s,6*\h) -- cycle;
+            \fill[tri1, opacity=0.45] (0,6*\h) -- (\s,6*\h) -- (0.5*\s,7*\h) -- cycle;
+            \fill[tri4, opacity=0.60] (\s,6*\h) -- (2*\s,6*\h) -- (1.5*\s,7*\h) -- cycle;
+            \fill[tri5, opacity=0.50] (0.5*\s,7*\h) -- (1.5*\s,7*\h) -- (\s,8*\h) -- cycle;
+            \fill[tri2, opacity=0.45] (0,8*\h) -- (\s,8*\h) -- (0.5*\s,9*\h) -- cycle;
+        \end{scope}
+    \end{tikzpicture}%
+}
+
+% --- Default Background for All Content Slides ---
+\setbeamertemplate{background}{%
+    \ifnum\insertframenumber=1\relax
+        \hcmuttitlebg
+    \else
+        \hcmutwireframebg
+    \fi
+}
+
+% --- Automatic Section Transition TOC (exact match to HCMUT template) ---
+\AtBeginSection[]{
+    \begin{frame}{Mục lục}
+        \tableofcontents[currentsection, sectionstyle=show/shaded]
+    \end{frame}
+}

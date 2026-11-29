@@ -44,3 +44,4 @@ echo Trinh duyet se mo tai: http://localhost:8501
 ".venv\Scripts\python.exe" -m streamlit run app.py
 
 pause
+

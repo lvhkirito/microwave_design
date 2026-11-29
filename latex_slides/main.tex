@@ -1,0 +1,608 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+\usepackage[utf8]{vietnam}
+\usepackage{amsmath, amssymb, bm}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{calc, arrows.meta, positioning}
+\usepackage{booktabs}
+\usepackage{colortbl}
+
+\usetheme{HCMUT}
+
+\title[Đề tài 9 — KTSCT 2026]{Đồ thị dòng tín hiệu, Quy tắc Mason và Bộ công cụ thiết kế khuếch đại trên đồ thị Smith}
+\author[Hào \& Hưng (HCMUT)]{Nguyễn Đức Hào -- 2210863 \and Lê Vĩnh Hưng -- 2010305}
+\institute[HCMUT]{Khoa Điện - Điện tử\\Trường Đại học Bách khoa -- ĐHQG TP.HCM}
+\date[Tháng 11/2026]{Tháng 11 năm 2026}
+
+\begin{document}
+
+% ==============================================================================
+% SLIDE 01: TRANG BÌA (MẪU HCMUT, KHÔNG DÙNG LOGO VNU)
+% ==============================================================================
+\begin{frame}[plain]
+    \begin{center}
+        \vspace*{0.15cm}
+        \includegraphics[height=1.45cm]{../latex/images/logo_BK.png}\\[0.35cm]
+
+        {\Large\bfseries\color{hcmutblue} BÀI TẬP LỚN KỸ THUẬT SIÊU CAO TẦN}\\[0.18cm]
+        {\large\bfseries\color{hcmutblue}
+        Đề tài 9: Đồ thị Dòng Tín hiệu, Quy tắc \mbox{Mason}\\
+        và Bộ công cụ Thiết kế Khuếch đại trên Đồ thị Smith}\\[0.45cm]
+
+        {\normalsize
+        Giảng viên hướng dẫn: \textbf{TS. Hoàng Mạnh Hà}\\[0.12cm]
+        Sinh viên thực hiện: \textbf{Nguyễn Đức Hào -- 2210863} \quad|\quad \textbf{Lê Vĩnh Hưng -- 2010305}}\\[0.40cm]
+
+        {\small
+        Bộ môn Viễn thông -- Khoa Điện - Điện tử\\
+        Trường Đại học Bách khoa -- ĐHQG TP.HCM}\\[0.35cm]
+
+        {\normalsize Tháng 11 năm 2026}
+    \end{center}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 02: MỤC LỤC TỔNG QUAN
+% ==============================================================================
+\begin{frame}{Mục lục}
+    \vspace{0.3cm}
+    \Large
+    \tableofcontents
+\end{frame}
+
+% ==============================================================================
+% CHƯƠNG 1: CƠ SỞ LÝ THUYẾT
+% ==============================================================================
+\section{Cơ sở lý thuyết}
+
+% SLIDE 04: LỰA CHỌN LINH KIỆN & CHỈ TIÊU KỸ THUẬT
+\begin{frame}{Lựa chọn linh kiện và Chỉ tiêu kỹ thuật}
+    \footnotesize
+    \textbf{Cơ sở lựa chọn transistor PHEMT Agilent \texttt{ATF-34143} ($V_{DS}=3\text{ V},\ I_D=40\text{ mA}$) tại $f_0 = 6.0\text{ GHz}$:}
+    \begin{itemize}\setlength{\itemsep}{2pt}
+        \item Dữ liệu đo nhà sản xuất (\texttt{f341433b.s2p}) cung cấp đồng thời ma trận $[S]$ và tham số nhiễu ngay tại $6.0\text{ GHz}$, loại trừ sai số nội suy khi tính đối chứng.
+        \item $f_0 = 6.0\text{ GHz}$ là điểm đo đầu tiên linh kiện đạt \textbf{ổn định vô điều kiện} ($K = 1.0138 > 1,\ |\Delta| = 0.4283 < 1$), đồng thời nằm tại giới hạn trên của VNA phòng thí nghiệm ($0.1\text{--}6.0\text{ GHz}$).
+    \end{itemize}
+    \vspace{0.10cm}
+    \begin{table}
+        \centering
+        \scriptsize
+        \setlength{\tabcolsep}{5pt}
+        \begin{tabular}{@{}clll@{}}
+            \toprule
+            \textbf{STT} & \textbf{Chỉ tiêu / Thông số} & \textbf{Giá trị mục tiêu} & \textbf{Điều kiện biên} \\
+            \midrule
+            1 & Tần số công tác $f_0$ & $6.0\text{ GHz}$ & Điểm $K > 1$ đầu tiên, biên VNA $6\text{ GHz}$ \\
+            2 & Trở kháng chuẩn $Z_0$ & $50\ \Omega$ & Hệ đo chuẩn và vi dải Rogers RO4003C \\
+            3 & Độ ổn định ($K, |\Delta|, \mu$) & $K > 1,\ |\Delta| < 1,\ \mu > 1$ & Ổn định vô điều kiện tại $6.0\text{ GHz}$ \\
+            4 & Độ lợi biến năng $G_T$ & $\ge 12.5\text{ dB}$ & Cực đại đạt $13.03\text{ dB}$ (liên hợp) \\
+            5 & Hệ số nhiễu $F$ & $\le 3.0\text{ dB}$ (LNA $\le 1.5\text{ dB}$) & $F_{\min} = 0.72\text{ dB}$ tại $6.0\text{ GHz}$ \\
+            6 & Tỷ số sóng đứng $\text{VSWR}_{\text{in/out}}$ & $\le 1.5$ ($\text{RL} \ge 14\text{ dB}$) & $\text{VSWR} = 1.00$ khi phối hợp liên hợp \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+% SLIDE 05: ĐỒ THỊ DÒNG TÍN HIỆU (SFG) & QUY TẮC MASON
+\begin{frame}{Đồ thị dòng tín hiệu (SFG) và Quy tắc Mason}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.47\textwidth}
+        \begin{block}{Hệ phương trình sóng mạng 2 cửa}
+            \small
+            \[
+                \begin{aligned}
+                    b_1 &= S_{11}a_1 + S_{12}a_2, & a_1 &= b_S + \Gamma_S b_1 \\
+                    b_2 &= S_{21}a_1 + S_{22}a_2, & a_2 &= \Gamma_L b_2
+                \end{aligned}
+            \]
+        \end{block}
+        \vspace{0.15cm}
+        \begin{block}{Quy tắc độ lợi Mason}
+            \footnotesize
+            \[
+                T = \frac{\sum_{k} P_k \Delta_k}{\Delta}, \qquad
+                \Delta = 1 - \sum_{i} L_1^{(i)} + \sum_{i,j} L_2^{(i,j)} - \cdots
+            \]
+            \begin{itemize}\setlength{\itemsep}{2pt}
+                \item $P_k$: tích độ lợi đường tiến thứ $k$.
+                \item $L_1^{(i)}, L_2^{(i,j)}$: vòng đơn và cặp vòng không chạm.
+                \item $\Delta_k$: định thức con sau khi loại các vòng chạm $P_k$.
+            \end{itemize}
+        \end{block}
+
+        \column{0.50\textwidth}
+        \centering
+        \vspace{0.25cm}
+        \begin{tikzpicture}[
+            >=Stealth, scale=0.95, transform shape,
+            sfgnode/.style={circle, draw=hcmutblue, fill=hcmutpale, thick, minimum size=0.72cm, inner sep=1pt, font=\small\bfseries},
+            branch/.style={->, thick, draw=hcmutdark},
+            lbl/.style={font=\footnotesize, color=hcmutblue}
+        ]
+            \node[sfgnode] (bs) at (0, 2.5) {$b_S$};
+            \node[sfgnode] (a1) at (1.7, 2.5) {$a_1$};
+            \node[sfgnode] (b1) at (1.7, 0.2) {$b_1$};
+            \node[sfgnode] (a2) at (5.0, 2.5) {$a_2$};
+            \node[sfgnode] (b2) at (5.0, 0.2) {$b_2$};
+
+            \draw[branch] (bs) -- node[above, lbl]{$1$} (a1);
+            \draw[branch, bend left=26] (b1) to node[left, lbl]{$\Gamma_S$} (a1);
+            \draw[branch, bend left=26] (a1) to node[right, lbl]{$S_{11}$} (b1);
+            \draw[branch] (a1) -- node[above, lbl, pos=0.28]{$S_{21}$} (b2);
+            \draw[branch] (a2) -- node[above, lbl, pos=0.28]{$S_{12}$} (b1);
+            \draw[branch, bend left=26] (b2) to node[left, lbl]{$\Gamma_L$} (a2);
+            \draw[branch, bend left=26] (a2) to node[right, lbl]{$S_{22}$} (b2);
+        \end{tikzpicture}
+        \vspace{0.25cm}
+        \begin{flushleft}
+            \footnotesize
+            \textbf{Sơ đồ SFG 5 nút} ($b_S, a_1, b_1, a_2, b_2$) biểu diễn đầy đủ phản xạ nội tại ($S_{11}, S_{22}$), truyền thẳng ($S_{21}$) và hồi tiếp ngược ($S_{12}$).
+        \end{flushleft}
+    \end{columns}
+\end{frame}
+
+% SLIDE 06: SUY DẪN DELTA, GAMMA_IN, GAMMA_OUT TỪ MASON
+\begin{frame}{Suy dẫn $\Delta$, $\Gamma_{\text{in}}$ và $\Gamma_{\text{out}}$ bằng Quy tắc Mason}
+    \begin{block}{Bước 1 — Xác định các vòng lặp và định thức $\Delta$}
+        \small
+        \begin{itemize}\setlength{\itemsep}{2pt}
+            \item \textbf{Ba vòng lặp bậc 1:} $L_1^{(1)} = S_{11}\Gamma_S$, \quad $L_1^{(2)} = S_{22}\Gamma_L$, \quad $L_1^{(3)} = S_{21}\Gamma_L S_{12}\Gamma_S$.
+            \item \textbf{Cặp vòng không chạm (bậc 2):} $L_2^{(1,2)} = S_{11}S_{22}\Gamma_S\Gamma_L$.
+        \end{itemize}
+        \[
+            \Delta = 1 - \left(S_{11}\Gamma_S + S_{22}\Gamma_L + S_{12}S_{21}\Gamma_S\Gamma_L\right) + S_{11}S_{22}\Gamma_S\Gamma_L
+                   = (1 - S_{11}\Gamma_S)(1 - S_{22}\Gamma_L) - S_{12}S_{21}\Gamma_S\Gamma_L
+        \]
+    \end{block}
+    \vspace{0.15cm}
+    \begin{block}{Bước 2 — Hệ số phản xạ nhìn vào $\Gamma_{\text{in}}$ và nhìn ra $\Gamma_{\text{out}}$}
+        \small
+        Đặt $\Gamma_S = 0$ để tính $\Gamma_{\text{in}} = b_1/a_1$ (tương tự đặt $\Gamma_L = 0$ để tính $\Gamma_{\text{out}} = b_2/a_2$):
+        \[
+            \Gamma_{\text{in}} = S_{11} + \frac{S_{12}S_{21}\Gamma_L}{1 - S_{22}\Gamma_L}, \qquad\qquad
+            \Gamma_{\text{out}} = S_{22} + \frac{S_{12}S_{21}\Gamma_S}{1 - S_{11}\Gamma_S}
+        \]
+    \end{block}
+\end{frame}
+
+% SLIDE 07: CÁC ĐỊNH NGHĨA ĐỘ LỢI & HỆ SỐ ĐƠN HƯỚNG U
+\begin{frame}{Độ lợi công suất và Hệ số phẩm chất đơn hướng $U$}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.54\textwidth}
+        \begin{block}{Ba định nghĩa độ lợi công suất chuẩn (Pozar Ch. 12)}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{4pt}
+                \item \textbf{Độ lợi biến năng ($G_T$):} phụ thuộc cả $\Gamma_S$ và $\Gamma_L$:
+                \[
+                    G_T = \frac{1 - |\Gamma_S|^2}{|1 - \Gamma_{\text{in}}\Gamma_S|^2}\,|S_{21}|^2\,\frac{1 - |\Gamma_L|^2}{|1 - S_{22}\Gamma_L|^2}
+                \]
+                \item \textbf{Độ lợi hoạt động ($G_P$):} chỉ phụ thuộc $\Gamma_L$ (nguồn phối hợp liên hợp $\Gamma_S = \Gamma_{\text{in}}^*$).
+                \item \textbf{Độ lợi khả dụng ($G_A$):} chỉ phụ thuộc $\Gamma_S$ (tải phối hợp liên hợp $\Gamma_L = \Gamma_{\text{out}}^*$).
+            \end{itemize}
+        \end{block}
+
+        \column{0.43\textwidth}
+        \begin{block}{Xấp xỉ đơn hướng ($S_{12} \approx 0$)}
+            \footnotesize
+            Hệ số phẩm chất đơn hướng $U$:
+            \[
+                U = \frac{|S_{12}|\,|S_{21}|\,|S_{11}|\,|S_{22}|}{(1 - |S_{11}|^2)(1 - |S_{22}|^2)}
+            \]
+            Biên sai số giữa $G_T$ và $G_{TU}$:
+            \[
+                \frac{1}{(1+U)^2} < \frac{G_T}{G_{TU}} < \frac{1}{(1-U)^2}
+            \]
+            \textbf{Quy tắc:} Nếu biên sai số $> \pm 0.5\text{ dB}$, bắt buộc giữ nguyên \textbf{mô hình song hướng} ($S_{12} \neq 0$).
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% SLIDE 08: TIÊU CHUẨN ỔN ĐỊNH ROLLETT & EDWARDS-SINSKY
+\begin{frame}{Tiêu chuẩn ổn định Rollett ($K, |\Delta|$) và Edwards--Sinsky ($\mu$)}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.50\textwidth}
+        \begin{block}{Điều kiện ổn định vô điều kiện}
+            \footnotesize
+            Mạch ổn định với mọi tải và nguồn thụ động ($|\Gamma_S|<1, |\Gamma_L|<1$) khi $|\Gamma_{\text{in}}|<1$ và $|\Gamma_{\text{out}}|<1$:
+            \[
+                K = \frac{1 - |S_{11}|^2 - |S_{22}|^2 + |\Delta|^2}{2\,|S_{12}S_{21}|} > 1, \quad |\Delta| < 1
+            \]
+            với $\Delta = S_{11}S_{22} - S_{12}S_{21}$.\\[4pt]
+            \textbf{Tiêu chuẩn đơn tham số Edwards--Sinsky:}
+            \[
+                \mu = \frac{1 - |S_{11}|^2}{|S_{22} - \Delta S_{11}^*| + |S_{12}S_{21}|} > 1
+            \]
+        \end{block}
+
+        \column{0.47\textwidth}
+        \begin{block}{Vòng tròn ổn định (khi $K < 1$)}
+            \footnotesize
+            Biên ổn định $|\Gamma_{\text{in}}|=1$ và $|\Gamma_{\text{out}}|=1$ tạo thành hai vòng tròn trên đồ thị Smith:
+            \[
+                C_L = \frac{(S_{22} - \Delta S_{11}^*)^*}{|S_{22}|^2 - |\Delta|^2}, \quad
+                R_L = \left|\frac{S_{12}S_{21}}{|S_{22}|^2 - |\Delta|^2}\right|
+            \]
+            \[
+                C_S = \frac{(S_{11} - \Delta S_{22}^*)^*}{|S_{11}|^2 - |\Delta|^2}, \quad
+                R_S = \left|\frac{S_{12}S_{21}}{|S_{11}|^2 - |\Delta|^2}\right|
+            \]
+            Gốc $\Gamma = 0$ thuộc miền ổn định nếu $|S_{11}| < 1$ (phía tải) và $|S_{22}| < 1$ (phía nguồn).
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% SLIDE 09: CÁC HỌ VÒNG TRÒN THIẾT KẾ TRÊN ĐỒ THỊ SMITH
+\begin{frame}{Các họ vòng tròn thiết kế trên Đồ thị Smith}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.48\textwidth}
+        \begin{block}{Vòng tròn đẳng hệ số nhiễu ($F$)}
+            \footnotesize
+            Hệ số nhiễu phụ thuộc vào $\Gamma_S$:
+            \[
+                F(\Gamma_S) = F_{\min} + \frac{4 r_n |\Gamma_S - \Gamma_{\text{opt}}|^2}{(1 - |\Gamma_S|^2)\,|1 + \Gamma_{\text{opt}}|^2}
+            \]
+            Đặt tham số $N = \frac{F - F_{\min}}{4 r_n}|1+\Gamma_{\text{opt}}|^2$:
+            \[
+                C_F = \frac{\Gamma_{\text{opt}}}{N+1}, \qquad R_F = \frac{\sqrt{N(N+1-|\Gamma_{\text{opt}}|^2)}}{N+1}
+            \]
+        \end{block}
+
+        \column{0.49\textwidth}
+        \begin{block}{Đánh đổi Gain -- Noise -- VSWR (Thiết kế LNA)}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{4pt}
+                \item \textbf{Vòng tròn đẳng độ lợi ($G_A, G_P$):} cho phép chọn $\Gamma_S$ (hoặc $\Gamma_L$) đạt độ lợi mong muốn khi không phối hợp liên hợp cực đại.
+                \item \textbf{Vòng tròn đẳng $\text{VSWR}_{\text{in/out}}$:} giới hạn suy hao phản xạ $|\Gamma_a| = \frac{\text{VSWR}-1}{\text{VSWR}+1}$.
+                \item \textbf{Giao điểm thiết kế:} Chọn $\Gamma_S$ tại giao vùng $F \le F_{\text{req}}$, $G_A \ge G_{\text{req}}$ và $\text{VSWR}_{\text{in}} \le 1.5$, sau đó phối hợp liên hợp ngõ ra $\Gamma_L = \Gamma_{\text{out}}^*$.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% SLIDE 10: ATF-34143 (BƯỚC 1 & 2)
+\begin{frame}{\texttt{ATF-34143} ($6.0\text{ GHz}$) — Bước 1 \& 2: Ổn định \& $U$}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.51\textwidth}
+        \footnotesize
+        \textbf{Thông số đo thực tế tại $6.0\text{ GHz}$ (\texttt{f341433b.s2p}, $Z_0=50\ \Omega$):}
+        \begin{itemize}\setlength{\itemsep}{2pt}
+            \item $S_{11} = 0.650\angle 111.0^\circ$, \quad $S_{21} = 2.867\angle -5.0^\circ$
+            \item $S_{12} = 0.121\angle -28.0^\circ$, \quad $S_{22} = 0.240\angle 105.0^\circ$
+            \item $F_{\min} = 0.72\text{ dB}$, \quad $\Gamma_{\text{opt}} = 0.39\angle -142.0^\circ$, \quad $r_n = 0.06$
+        \end{itemize}
+        \vspace{0.12cm}
+        \begin{block}{Kết quả Bước 1 (Ổn định) \& Bước 2 (Hệ số $U$)}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{2pt}
+                \item $\Delta = 0.4283\angle 166.88^\circ \Rightarrow |\Delta| = 0.4283 < 1$.
+                \item $K = 1.0138 > 1$, \quad $\mu = 1.0217 > 1$: \textbf{ổn định vô điều kiện đầu tiên} trên dải $0.5\text{--}18\text{ GHz}$.
+                \item $U = 0.0994 \Rightarrow \frac{G_T}{G_{TU}} \in [-0.82,\ +0.91]\text{ dB}$ ($> \pm 0.5\text{ dB}$) $\Rightarrow$ \textbf{dùng mô hình song hướng}.
+            \end{itemize}
+        \end{block}
+
+        \column{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth, height=4.6cm, keepaspectratio]{../latex/images/atf34143_raw_sf_kf.png}\\
+        {\scriptsize Đáp ứng $S(f)$ và $K(f)$ toàn dải $0.5\text{--}18\text{ GHz}$ của ATF-34143.}
+    \end{columns}
+\end{frame}
+
+% SLIDE 11: ATF-34143 (BƯỚC 3, 4 & 5)
+\begin{frame}{\texttt{ATF-34143} ($6.0\text{ GHz}$) — Bước 3, 4 \& 5: Tổng hợp mạch}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.50\textwidth}
+        \begin{block}{Bước 3 \& 4 — Nghiệm phối hợp liên hợp (PA1)}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{2pt}
+                \item $B_1 = 1.1814,\ C_1 = 0.5879\angle 118.60^\circ$
+                \item $B_2 = 0.4516,\ C_2 = 0.2183\angle 179.65^\circ$
+                \item Nghiệm liên hợp đồng thời ($|\Gamma|<1$):
+                \[
+                    \Gamma_{MS} = 0.9065\angle -118.60^\circ, \quad \Gamma_{ML} = 0.7698\angle -179.65^\circ
+                \]
+                \item Kiểm chứng ngược: $G_{T,\max} = 13.03\text{ dB}$, $\text{VSWR}_{\text{in/out}} = 1.00$, nhưng $F = 3.00\text{ dB}$.
+            \end{itemize}
+        \end{block}
+
+        \column{0.47\textwidth}
+        \begin{block}{Bước 5 — Dây chêm hở mạch trên RO4003C}
+            \footnotesize
+            Đế Rogers RO4003C ($\varepsilon_r = 3.55,\ h = 0.813\text{ mm}$, $W_{50\Omega} = 1.82\text{ mm},\ \lambda_g = 29.97\text{ mm}$):
+            \begin{itemize}\setlength{\itemsep}{3pt}
+                \item \textbf{Ngõ vào} ($Z_S = 3.31 - j29.59\ \Omega$):\\
+                $d_1 = 0.4494\lambda\ (13.47\text{ mm}),\ l_1 = 0.2136\lambda\ (6.40\text{ mm})$.
+                \item \textbf{Ngõ ra} ($Z_L = 6.50 - j0.15\ \Omega$):\\
+                $d_2 = 0.0546\lambda\ (1.64\text{ mm}),\ l_2 = 0.1874\lambda\ (5.62\text{ mm})$.
+            \end{itemize}
+        \end{block}
+        \vspace{0.08cm}
+        \begin{exampleblock}{Ghi chú Phương án 2 (Đánh đổi LNA)}
+            \scriptsize
+            Dịch $\Gamma_S = 0.7843\angle -120.0^\circ,\ \Gamma_L = 0.5808\angle -173.5^\circ$ $\Rightarrow G_T = 12.76\text{ dB},\ F = 1.50\text{ dB},\ \text{VSWR}_{\text{in}} = 1.32$.
+        \end{exampleblock}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% CHƯƠNG 2: GIẢI THUẬT VÀ THIẾT KẾ PHẦN MỀM
+% ==============================================================================
+\section{Giải thuật và thiết kế phần mềm}
+
+% SLIDE 13: FLOWCHART 7 BƯỚC TỔNG QUÁT (HÌNH 2.1 TRONG BÁO CÁO)
+\begin{frame}{Quy trình thiết kế mạch khuếch đại vi ba tổng quát}
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.18cm,
+        box/.style={rectangle, rounded corners=3pt, draw=hcmutblue, fill=hcmutpale, thick, text width=9.4cm, align=center, minimum height=0.52cm, font=\scriptsize},
+        dec/.style={rectangle, rounded corners=3pt, draw=orange!80!black, fill=orange!10, thick, text width=9.4cm, align=center, minimum height=0.52cm, font=\scriptsize},
+        outbox/.style={rectangle, rounded corners=3pt, draw=hcmutgreen, fill=hcmutgreenbg, thick, text width=9.4cm, align=center, minimum height=0.52cm, font=\scriptsize},
+        arrow/.style={-{Stealth[length=2.0mm]}, thick, draw=hcmutdark}
+    ]
+        \node[box] (n1) {\textbf{Bước 1 -- Chuẩn bị dữ liệu linh kiện:} Đọc ma trận $[S(f)]$, tham số nhiễu ($F_{\min}, \Gamma_{\text{opt}}, r_n$) và chọn $f_0$};
+        \node[box, below=of n1] (n2) {\textbf{Bước 2 -- Khảo sát ổn định \& Mô hình hóa:} Tính $K, |\Delta|, \mu, U$; chọn mô hình song hướng ($S_{12}\neq 0$) hay đơn hướng};
+        \node[box, below=of n2] (n3) {\textbf{Bước 3 -- Biểu diễn trên đồ thị Smith:} Dựng các họ vòng tròn ổn định, độ lợi ($G_A, G_P$), nhiễu ($F$) và $\text{VSWR}$};
+        \node[dec, below=of n3] (n4) {\textbf{Bước 4 -- Chọn điểm làm việc $(\Gamma_S, \Gamma_L)$:} Phối hợp liên hợp cực đại, đánh đổi LNA hoặc độ lợi chỉ định};
+        \node[box, below=of n4] (n5) {\textbf{Bước 5 -- Tính kiểm tra bằng SFG Mason:} Rút gọn SFG tính $\Gamma_{\text{in}}, \Gamma_{\text{out}}, G_T, G, G_A, F, \text{VSWR}$};
+        \node[box, below=of n5] (n6) {\textbf{Bước 6 -- Tổng hợp mạch phối hợp \& Vi dải:} Tính dây chêm đơn $(d, l)/\lambda$ hoặc mạng $L$--$C$; quy đổi sang mm};
+        \node[outbox, below=of n6] (n7) {\textbf{Bước 7 -- Mô phỏng mạch khép kín \& Đối chiếu:} Nhân chuỗi $ABCD$ tính $S_{\text{tot}}(f), \text{BW}_{1\text{dB}}$; kiểm chứng \texttt{Qucs-S}};
+
+        \draw[arrow] (n1) -- (n2);
+        \draw[arrow] (n2) -- (n3);
+        \draw[arrow] (n3) -- (n4);
+        \draw[arrow] (n4) -- (n5);
+        \draw[arrow] (n5) -- (n6);
+        \draw[arrow] (n6) -- (n7);
+
+        \draw[arrow, dashed, draw=red!75!black] (n7.east) -- ++(0.55,0) |- node[pos=0.25, right, align=left, font=\fontsize{6.5}{8}\selectfont\color{red!75!black}, text width=2.3cm]{Chưa đạt RL / băng thông $\to$ hiệu chỉnh $(\Gamma_S, \Gamma_L)$} (n4.east);
+    \end{tikzpicture}
+\end{frame}
+
+% SLIDE 14: GIẢI THUẬT 2.1 & 2.2
+\begin{frame}{Giải thuật 2.1 \& 2.2: Dữ liệu \texttt{.s2p} và SFG Mason}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.48\textwidth}
+        \begin{block}{Thuật toán 2.1: Đọc tệp \texttt{.s2p} \& Nội suy $[S(f_0)]$}
+            \scriptsize
+            \begin{enumerate}\setlength{\itemsep}{2pt}
+                \item Đọc dòng tùy chọn \texttt{\#} tách đơn vị tần số, hệ tọa độ (\texttt{DB}, \texttt{MA}, \texttt{RI}) và trở kháng chuẩn $Z_0$.
+                \item Chuyển đổi dữ liệu đo về ma trận phức $[S(f_k)]$; tách khối tham số nhiễu khi tần số giảm đột ngột.
+                \item Khi $f_0$ nằm giữa hai điểm đo: \textbf{trải pha liên tục} $\Phi_{ij} = \text{unwrap}(\arg S_{ij})$ và nội suy riêng biên độ $|S_{ij}|$ với pha $\Phi_{ij}$ để tránh co bán kính $|\Gamma|$ trên đồ thị Smith.
+            \end{enumerate}
+        \end{block}
+
+        \column{0.49\textwidth}
+        \begin{block}{Thuật toán 2.2: Rút gọn SFG tự động (DFS \& Mason)}
+            \scriptsize
+            \begin{enumerate}\setlength{\itemsep}{2pt}
+                \item Biểu diễn mạng hai cửa bằng đồ thị có hướng 5 nút $\{b_S, a_1, b_1, a_2, b_2\}$ và 7 cạnh trọng số phức.
+                \item Dùng tìm kiếm theo chiều sâu (DFS) liệt kê tập đường thẳng tiến $\mathcal{P} = \{(P_k, V_{P_k})\}$ và toàn bộ chu trình sơ cấp $\mathcal{L} = \{(L_i, V_{L_i})\}$.
+                \item Tính $\Delta$ và định thức con $\Delta_k$ theo nguyên lý bao hàm -- loại trừ cho các tập $m$ vòng đôi một rời đỉnh ($V_{L_{i_a}} \cap V_{L_{i_b}} = \emptyset$):
+                \[
+                    T_{u\to v} = \frac{1}{\Delta}\sum_k P_k \Delta_k \;\Rightarrow\; \Gamma_{\text{in}}, \Gamma_{\text{out}}, G_T, G, G_A, U.
+                \]
+            \end{enumerate}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% SLIDE 15: GIẢI THUẬT 2.3 & 2.4
+\begin{frame}{Giải thuật 2.3 \& 2.4: Ổn định và Điểm làm việc}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.48\textwidth}
+        \begin{block}{Thuật toán 2.3: Ổn định \& Dựng họ vòng tròn Smith}
+            \scriptsize
+            \begin{enumerate}\setlength{\itemsep}{2pt}
+                \item Tính $\Delta, K, \mu$. Nếu $K>1$ và $|\Delta|<1$: kết luận \textit{ổn định vô điều kiện} trên toàn đĩa $|\Gamma|\le 1$.
+                \item Nếu $K \le 1$: tính vòng ổn định $(C_S, R_S), (C_L, R_L)$ và xác định miền an toàn dựa trên điều kiện tại tâm $\Gamma=0$ ($|S_{11}|<1, |S_{22}|<1$) và dấu $|C|-R$.
+                \item Tính tâm và bán kính các họ vòng tròn đẳng độ lợi ($G_A, G_P$), đẳng nhiễu ($F$) và đẳng $\text{VSWR}$; lấy mẫu $\Gamma(\phi) = C + R e^{j\phi}$ và cắt phần ngoài đĩa đơn vị $|\Gamma|>1$.
+            \end{enumerate}
+        \end{block}
+
+        \column{0.49\textwidth}
+        \begin{block}{Thuật toán 2.4: Tìm điểm làm việc $(\Gamma_S^*, \Gamma_L^*)$}
+            \scriptsize
+            \begin{enumerate}\setlength{\itemsep}{2pt}
+                \item \textbf{Phối hợp liên hợp cực đại ($K>1$):} tính giải tích trực tiếp $\Gamma_S^* = \Gamma_{MS},\ \Gamma_L^* = \Gamma_{ML}$.
+                \item \textbf{Đánh đổi đa mục tiêu cho LNA:} sinh lưới ứng viên $\Gamma_S$ trong đĩa $|\Gamma_S|<0.96$ thỏa $F(\Gamma_S)\le F_{\max}$; đặt $\Gamma_L = \Gamma_{\text{out}}^*(\Gamma_S)$ để $\text{VSWR}_{\text{out}}=1$; chọn nghiệm cực đại hóa $G_T$ với ràng buộc $\text{VSWR}_{\text{in}} \le \text{VSWR}_{\text{in,max}}$.
+                \item \textbf{Độ lợi chỉ định $G_{\text{req}}$:} lấy mẫu trên vòng đẳng độ lợi trong miền ổn định, chọn điểm có $|\Gamma_S|, |\Gamma_L|$ nhỏ nhất để giảm hệ số phẩm chất $Q$.
+            \end{enumerate}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% SLIDE 16: GIẢI THUẬT 2.5 & 2.6
+\begin{frame}{Giải thuật 2.5 \& 2.6: Phối hợp trở kháng và $ABCD$}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.48\textwidth}
+        \begin{block}{Thuật toán 2.5: Dây chêm đơn \& Quy đổi vi dải}
+            \scriptsize
+            \begin{enumerate}\setlength{\itemsep}{2pt}
+                \item Chuẩn hóa $z = r + jx = \frac{1+\Gamma_{\text{target}}}{1-\Gamma_{\text{target}}}$, giải phương trình đưa dẫn nạp về đường tròn $g = 1$ tìm hai nghiệm $t_{1,2} \Rightarrow d_k/\lambda$.
+                \item Tính điện nạp dư $b_{\text{dư}}$ tại vị trí $d_k$ và xác định chiều dài dây chêm bù $b_{\text{stub}} = -b_{\text{dư}}$ (chọn nghiệm $l/\lambda < 0.25$ ngắn nhất).
+                \item Áp dụng công thức \textbf{Hammerstad--Jensen} với $(Z_0, \varepsilon_r, h)$ để tính bề rộng $W_{50\Omega}$, hằng số $\varepsilon_{\text{eff}}$, bước sóng dẫn $\lambda_g$ và quy đổi $(d_{\text{mm}}, l_{\text{mm}})$.
+            \end{enumerate}
+        \end{block}
+
+        \column{0.49\textwidth}
+        \begin{block}{Thuật toán 2.6: Mô phỏng mạch khép kín theo $ABCD$}
+            \scriptsize
+            Với góc điện $\theta(f) = 2\pi(l/\lambda)(f/f_0)$ và $B_{\text{stub}}(f) = Y_0\tan\theta_{\text{stub}}(f)$:
+            \[
+                \mathbf{T}_{\text{TL}} = \begin{bmatrix} \cos\theta & j Z_0\sin\theta \\ j Y_0\sin\theta & \cos\theta \end{bmatrix}, \quad
+                \mathbf{T}_{\text{stub}} = \begin{bmatrix} 1 & 0 \\ j B_{\text{stub}} & 1 \end{bmatrix}
+            \]
+            \begin{enumerate}\setlength{\itemsep}{1.5pt}
+                \item Tại mỗi điểm tần số $f_k$: đổi $[S_{\text{DUT}}(f_k)] \to \mathbf{T}_{\text{DUT}}(f_k)$.
+                \item Nhân nối tiếp $\mathbf{T}_{\text{tot}} = \mathbf{T}_{\text{IMN}}\,\mathbf{T}_{\text{DUT}}\,\mathbf{T}_{\text{OMN}}$, quy đổi ngược sang $[S_{\text{tot}}(f_k)]$.
+                \item Trích xuất $|S_{21}(f)|, |S_{11}(f)|, |S_{22}(f)|$ và băng thông $\text{BW}_{1\text{dB}}$.
+            \end{enumerate}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% SLIDE 17: TRỰC QUAN HÓA TRÊN ATF-34143
+\begin{frame}{Kết quả trực quan hóa thiết kế trên \texttt{ATF-34143} ($6.0\text{ GHz}$)}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.51\textwidth}
+        \centering
+        \includegraphics[width=\textwidth, height=4.45cm, keepaspectratio]{../latex/images/atf34143_6ghz_smith.png}\\
+        {\scriptsize \textbf{Đồ thị Smith kép ($\Gamma_S, \Gamma_L$):} thể hiện các vòng $G_A, G_P, F, \text{VSWR}$, nghiệm liên hợp $(\Gamma_{MS}, \Gamma_{ML})$ và nghiệm LNA.}
+
+        \column{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth, height=4.45cm, keepaspectratio]{../latex/images/atf34143_6ghz_matching.png}\\
+        {\scriptsize \textbf{Sơ đồ mạch phối hợp dây chêm đơn hở mạch} trên phiến Rogers RO4003C ($\varepsilon_r=3.55, h=0.813\text{ mm}$).}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% CHƯƠNG 3: ĐÁNH GIÁ KẾT QUẢ
+% ==============================================================================
+\section{Đánh giá kết quả}
+
+% SLIDE 19: ĐỐI CHUẨN POZAR & SCIKIT-RF (KHÔNG GHI 67 CA KIỂM THỬ)
+\begin{frame}{Đối chiếu với giáo trình Pozar (Ví dụ 12.2--12.5) và \texttt{scikit-rf}}
+    \footnotesize
+    Đối chiếu kết quả tính toán từ chương trình với số liệu giải tích trong giáo trình Pozar và thư viện đối chuẩn độc lập \texttt{scikit-rf} theo tiêu chí sai số $\varepsilon \le 5\%$:
+    \vspace{0.10cm}
+    \begin{table}
+        \centering
+        \fontsize{6.8}{8.8}\selectfont
+        \setlength{\tabcolsep}{3.5pt}
+        \begin{tabular}{@{}llccc@{}}
+            \toprule
+            \textbf{Bài toán chuẩn} & \textbf{Thông số kiểm tra} & \textbf{Pozar / \texttt{skrf}} & \textbf{Tự xây dựng} & \textbf{Sai số} \\
+            \midrule
+            \textbf{Pozar 12.2} ($1.9\text{ GHz}$) & $|\Delta|$ / Hệ số $K$ & $0.336$ / $0.3826$ & $0.3362$ / $0.3826$ & $0.06\%$ / $0.00\%$ \\
+            & Vòng tải $C_L, R_L$ & $1.59,\ 0.915$ & $1.593,\ 0.915$ & $0.19\%$ \\
+            \midrule
+            \textbf{Pozar 12.3} ($4.0\text{ GHz}$) & $K$ / $G_{T,\max}$ (dB) & $1.1948$ / $16.70$ & $1.1948$ / $16.71$ & $0.00\%$ / $0.06\%$ \\
+            & Dây chêm vào $(d_1, l_1)\lambda$ & $0.120,\ 0.206$ & $0.119,\ 0.206$ & $0.83\%$ \\
+            \midrule
+            \textbf{Pozar 12.4} ($4.0\text{ GHz}$) & $G_{TU,\max}$ / Vòng $G_S=3\text{ dB}$ & $13.49$ / $0.706, 0.166$ & $13.49$ / $0.705, 0.168$ & $0.00\%$ / $1.20\%$ \\
+            \midrule
+            \textbf{Pozar 12.5} ($4.0\text{ GHz}$) & Hệ số $K$ / Hệ số $U$ & $2.7784$ / $0.059$ & $2.7784$ / $0.0594$ & $0.00\%$ / $0.68\%$ \\
+            & Vòng $F=2\text{ dB}$ / $G_T$ (dB) & $0.56, 0.24$ / $8.37$ & $0.563, 0.245$ / $8.36$ & $2.08\%$ / $0.12\%$ \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    \vspace{0.06cm}
+    {\scriptsize \textbf{Nhận xét:} Sai lệch so với \texttt{scikit-rf} nhỏ hơn $10^{-4}$ ($< 0.01\%$); sai lệch $0.06\%\text{--}2.08\%$ so với sách Pozar chủ yếu do làm tròn trung gian 2--3 chữ số thập phân trong sách.}
+\end{frame}
+
+% SLIDE 20: KIỂM CHỨNG MÔ PHỎNG TỪ QUCS-S
+\begin{frame}{Kiểm chứng mô phỏng từ \texttt{Qucs-S} (\texttt{qucsator\_rf})}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth, height=3.8cm, keepaspectratio]{../latex/images/pozar_12_5_cosim_qucs.png}\\
+        {\scriptsize \textbf{Pozar Ví dụ 12.5 ($4.0\text{ GHz}$):} $|S_{21}|=8.36\text{ dB}$, $|S_{11}|=-16.92\text{ dB}$, $|S_{22}|=-20.50\text{ dB}$ (sai lệch $< 10^{-4}\text{ dB}$).}
+
+        \column{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth, height=3.8cm, keepaspectratio]{../latex/images/atf34143_6ghz_cosim_qucs.png}\\
+        {\scriptsize \textbf{ATF-34143 ($6.0\text{ GHz}$, PA1):} $|S_{21}|=13.0265\text{ dB}$ ($\varepsilon=0.0000\%$), $|S_{11}|=-62.29\text{ dB}$, $|S_{22}|=-60.68\text{ dB}$ ($\varepsilon \le 0.0026\%$).}
+    \end{columns}
+    \vspace{0.12cm}
+    \begin{exampleblock}{Nhận xét kiểm chứng mô phỏng}
+        \scriptsize
+        Đáp ứng tính từ mô hình chuỗi $ABCD$ bám sát kết quả mô phỏng từ \texttt{Qucs-S} trên toàn dải tần khảo sát (bao gồm cả điểm suy giảm mạnh do cộng hưởng $\lambda/4$ của dây chêm hở mạch quanh $7.02\text{ GHz}$).
+    \end{exampleblock}
+\end{frame}
+
+% SLIDE 21: SO SÁNH ĐỊNH LƯỢNG 2 PHƯƠNG ÁN ATF-34143
+\begin{frame}{So sánh phương án thiết kế trên \texttt{ATF-34143} ($6.0\text{ GHz}$)}
+    \begin{table}
+        \centering
+        \fontsize{6.8}{8.8}\selectfont
+        \setlength{\tabcolsep}{3.0pt}
+        \begin{tabular}{@{}lccl@{}}
+            \toprule
+            \textbf{Tiêu chí đánh giá} & \textbf{PA1 (Liên hợp)} & \textbf{PA2 (Đánh đổi LNA)} & \textbf{Nhận xét so sánh} \\
+            \midrule
+            Điểm nguồn $\Gamma_S$ & $0.9065\angle -118.6^\circ$ & $0.7843\angle -120.0^\circ$ & PA2 lùi xa biên $|\Gamma|=1$, ít nhạy dung sai \\
+            Điểm tải $\Gamma_L$ & $0.7698\angle -179.7^\circ$ & $0.5808\angle -173.5^\circ$ & PA2 dễ thi công mạch phối hợp hơn \\
+            \rowcolor{hcmutgreenbg}
+            Độ lợi $G_T$ / $|S_{21}|$ (dB) & $\mathbf{13.03}$ & $12.76$ & PA2 chỉ giảm nhẹ $0.27\text{ dB}$ \\
+            \rowcolor{hcmutgreenbg}
+            Hệ số nhiễu $F$ (dB) & $3.00$ & $\mathbf{1.50}$ & \textbf{PA2 giảm được $1.50\text{ dB}$ nhiễu} \\
+            $\text{VSWR}_{\text{in}}$ / $\text{VSWR}_{\text{out}}$ & $\mathbf{1.00}$ / $\mathbf{1.00}$ & $1.32$ / $\mathbf{1.00}$ & Đều đạt chuẩn $\text{VSWR} < 1.5$ \\
+            \rowcolor{hcmutgreenbg}
+            Băng thông $\text{BW}_{1\text{dB}}$ & $1.5\%$ ($90\text{ MHz}$) & $\mathbf{4.0\%}$ ($240\text{ MHz}$) & \textbf{PA2 rộng gấp $2.67$ lần PA1} \\
+            Kích thước RO4003C $(d,l)$ (mm) & $(13.47,6.40)/(1.64,5.62)$ & $(14.08,5.70)/(2.00,4.58)$ & Dây chêm PA2 ngắn gọn hơn \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    \vspace{0.06cm}
+    \begin{exampleblock}{Quyết định lựa chọn: Phương án 2 (Đánh đổi LNA)}
+        \scriptsize
+        Chỉ đánh đổi $0.27\text{ dB}$ độ lợi nhưng giảm $1.50\text{ dB}$ hệ số nhiễu, mở rộng băng thông $-1\text{ dB}$ lên $240\text{ MHz}$ và giảm độ nhạy trước sai số gia công mạch in.
+    \end{exampleblock}
+\end{frame}
+
+% ==============================================================================
+% CHƯƠNG 4: KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
+% ==============================================================================
+\section{Kết luận và Hướng phát triển}
+
+% SLIDE 23: KẾT QUẢ ĐẠT ĐƯỢC, HẠN CHẾ & HƯỚNG PHÁT TRIỂN
+\begin{frame}{Kết quả đạt được, Hạn chế và Hướng phát triển}
+    \begin{columns}[T, onlytextwidth]
+        \column{0.51\textwidth}
+        \begin{block}{Các kết quả đạt được}
+            \footnotesize
+            \begin{enumerate}\setlength{\itemsep}{3pt}
+                \item Hệ thống hóa đầy đủ lý thuyết SFG, quy tắc Mason, độ lợi ($G_T, G, G_A, U$), độ ổn định ($K, |\Delta|, \mu$) và các họ vòng tròn trên đồ thị Smith.
+                \item Xây dựng quy trình thiết kế 7 bước và 6 giải thuật tính toán, tổng hợp mạch phối hợp và mô phỏng $ABCD$ bằng Python thuần.
+                \item Thiết kế và đề xuất phương án LNA tối ưu trên \texttt{ATF-34143} tại $6.0\text{ GHz}$ ($G_T = 12.76\text{ dB}, F = 1.50\text{ dB}, \text{BW}_{1\text{dB}} = 4.0\%$).
+                \item Kiểm chứng kết quả với Pozar ($\le 2.08\%$), \texttt{scikit-rf} ($< 10^{-4}$) và mô phỏng \texttt{Qucs-S} ($< 0.003\%$), thỏa tiêu chí $\varepsilon \le 5\%$.
+            \end{enumerate}
+        \end{block}
+
+        \column{0.46\textwidth}
+        \begin{block}{Hạn chế hiện tại}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{3pt}
+                \item Mô hình chuỗi $ABCD$ giả thiết đường truyền không tổn hao (chưa xét suy hao điện môi $\tan\delta$ và suy hao đồng).
+                \item Chưa tính gián đoạn ngã ba chữ T và ảnh hưởng ký sinh của mạch phân cực một chiều (bias tee).
+            \end{itemize}
+        \end{block}
+        \vspace{0.12cm}
+        \begin{block}{Hướng phát triển}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{3pt}
+                \item Bổ sung mạch ổn định hóa bằng điện trở cho dải tần thấp ($2.4\text{ GHz}$, nơi $K < 1$).
+                \item Kiểm chứng điện từ trường toàn sóng (Momentum/HFSS) trên phiến RO4003C và mở rộng thiết kế khuếch đại nhiều tầng.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 24: TÀI LIỆU THAM KHẢO ĐẦY ĐỦ (7 TÀI LIỆU TỪ refs.bib)
+% ==============================================================================
+\begin{frame}{Tài liệu tham khảo}
+    \footnotesize
+    \begin{enumerate}\setlength{\itemsep}{4.5pt}
+        \item D. M. Pozar, \textit{Microwave Engineering}, 4th ed., John Wiley \& Sons, 2012.
+        \item Vũ Đình Thành, \textit{Kỹ thuật Siêu cao tần}, NXB Khoa học và Kỹ thuật, 1997.
+        \item G. Gonzalez, \textit{Microwave Transistor Amplifiers: Analysis and Design}, 2nd ed., Prentice Hall, 1997.
+        \item S. J. Mason, ``Feedback Theory -- Some Properties of Signal Flow Graphs,'' \textit{Proceedings of the IRE}, vol. 41, no. 9, pp. 1144--1156, 1953.
+        \item M. L. Edwards and J. H. Sinsky, ``A New Criterion for Linear 2-Port Stability Using a Single Geometrically Derived Parameter,'' \textit{IEEE Trans. Microwave Theory Tech.}, vol. 40, no. 12, pp. 2303--2311, 1992.
+        \item E. Hammerstad and {\O}. Jensen, ``Accurate Models for Microstrip Computer-Aided Design,'' \textit{IEEE MTT-S Int. Microwave Symp. Digest}, pp. 407--409, 1980.
+        \item Agilent Technologies / Avago Technologies, \textit{ATF-34143 Low Noise Pseudomorphic HEMT in a Surface Mount SOT-343 Package -- Data Sheet}, 2005.
+    \end{enumerate}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 25: TRANG KẾT THÚC (CẢM ƠN TRƯỚC, SAU ĐÓ CHỈ Q&A)
+% ==============================================================================
+\begin{frame}[plain]
+    \begin{center}
+        \vspace*{1.9cm}
+        {\LARGE\bfseries\color{hcmutblue} Trân trọng cảm ơn\\[0.15cm]Thầy và các bạn đã lắng nghe!}\\[0.85cm]
+    \end{center}
+\end{frame}
+
+\end{document}

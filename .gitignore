@@ -29,5 +29,20 @@ latex/*.out
 latex/*.synctex.gz
 latex/*.toc
 
+# LaTeX build artifacts
+latex_slides/*.aux
+latex_slides/*.bbl
+latex_slides/*.blg
+latex_slides/*.fdb_latexmk
+latex_slides/*.fls
+latex_slides/*.lof
+latex_slides/*.log
+latex_slides/*.lot
+latex_slides/*.out
+latex_slides/*.synctex.gz
+latex_slides/*.toc
+latex_slides/*.nav
+latex_slides/*.snm
+
 # Internal planning docs
 docs/PLAN_*.md
