@@ -1,0 +1,121 @@
+\newpage
+\section{KIỂM CHỨNG ĐỘC LẬP VÀ ĐÁNH GIÁ SAI SỐ}
+
+\subsection{Công cụ và nguồn số liệu kiểm chứng độc lập}
+% Nêu rõ công cụ/nguồn độc lập dùng để đối chiếu với kết quả của nhóm (ví dụ: tính tay, số liệu giáo trình, phần mềm mô phỏng độc lập, thư viện chuẩn, hoặc kết quả đo VNA).
+[Mô tả nguồn số liệu hoặc công cụ kiểm chứng độc lập, điều kiện biên và các tiêu chí đánh giá độ chính xác.]
+
+\subsection{Lưu đồ quy trình kiểm chứng và đánh giá sai số}
+Quy trình đối chiếu kết quả của nhóm với công cụ hoặc nguồn số liệu độc lập và đánh giá sai số được mô tả như Hình~\ref{fig:flowchart-kiem-chung}.
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.85cm and 0.9cm,
+        font=\small,
+        startstop/.style={
+            rectangle, rounded corners=6pt, draw=blue!60!black, fill=blue!8,
+            thick, align=center, minimum height=1.0cm, text width=6.4cm
+        },
+        process/.style={
+            rectangle, draw=black!75, fill=gray!8,
+            thick, align=center, minimum height=1.1cm, text width=5.0cm
+        },
+        wideprocess/.style={
+            rectangle, draw=black!75, fill=gray!8,
+            thick, align=center, minimum height=1.2cm, text width=8.2cm
+        },
+        decision/.style={
+            diamond, aspect=2.3, draw=orange!75!black, fill=orange!10,
+            thick, align=center, inner sep=2pt, text width=3.5cm
+        },
+        accept/.style={
+            rectangle, rounded corners=6pt, draw=OliveGreen!80!black, fill=OliveGreen!12,
+            thick, align=center, minimum height=1.0cm, text width=6.4cm
+        },
+        revise/.style={
+            rectangle, draw=BrickRed!75!black, fill=BrickRed!8,
+            thick, align=center, minimum height=1.0cm, text width=3.3cm
+        },
+        arrow/.style={-{Stealth[length=2.4mm]}, thick, draw=black!80}
+    ]
+        % Bước 1: Đầu vào chuẩn hóa
+        \node[startstop] (input) {
+            \textbf{Đầu vào \& Cấu hình kiểm thử}\\
+            \footnotesize (Thông số bài toán, dải tần, điều kiện biên)
+        };
+
+        % Điểm rẽ nhánh
+        \coordinate[below=0.55cm of input] (split);
+
+        % Bước 2: Hai luồng song song (Nhóm vs. Độc lập)
+        \node[process, below=0.6cm of split, xshift=-3.3cm] (group) {
+            \textbf{Kết quả của nhóm ($X_{\text{nhóm}}$)}\\
+            \footnotesize (Mô hình / Thiết kế / Chương trình)
+        };
+        \node[process, below=0.6cm of split, xshift=3.3cm] (indep) {
+            \textbf{Nguồn kiểm chứng độc lập ($X_{\text{chuẩn}}$)}\\
+            \footnotesize (Tính tay / Giáo trình / Công cụ / Đo đạc)
+        };
+
+        % Điểm hợp nhánh
+        \coordinate (merge) at ($(group.south)!0.5!(indep.south) + (0,-0.55cm)$);
+
+        % Bước 3: Tính sai số
+        \node[wideprocess, below=0.55cm of merge] (compare) {
+            \textbf{Đối chiếu \& Tính toán sai số}\\
+            \footnotesize $\Delta x = \left|X_{\text{nhóm}} - X_{\text{chuẩn}}\right|, \qquad \varepsilon(\%) = \dfrac{\left|X_{\text{nhóm}} - X_{\text{chuẩn}}\right|}{\left|X_{\text{chuẩn}}\right|} \times 100\%$
+        };
+
+        % Bước 4: Đánh giá ngưỡng
+        \node[decision, below=0.85cm of compare] (decide) {
+            \textbf{Sai số $\le$ ngưỡng}\\
+            \textbf{cho phép?}
+        };
+
+        % Nhánh Không đạt -> Hiệu chỉnh
+        \node[revise, left=1.25cm of decide] (revise) {
+            \textbf{Phân tích nguyên nhân}\\
+            \footnotesize Hiệu chỉnh mô hình /\\ thuật toán / thiết kế
+        };
+
+        % Nhánh Đạt -> Kết luận kiểm chứng
+        \node[accept, below=0.95cm of decide] (accept) {
+            \textbf{Nghiệm thu \& Lập bảng đối chiếu}\\
+            \footnotesize Ghi nhận mức độ tin cậy và giới hạn mô hình
+        };
+
+        % Kết nối mũi tên
+        \draw[arrow] (input.south) -- (split) -| (group.north);
+        \draw[arrow] (split) -| (indep.north);
+        \draw[arrow] (group.south) |- (merge) -- (compare.north);
+        \draw[arrow] (indep.south) |- (merge);
+        \draw[arrow] (compare.south) -- (decide.north);
+        \draw[arrow] (decide.south) -- node[right=2pt, font=\footnotesize\bfseries]{Đạt ($\le \varepsilon_{\max}$)} (accept.north);
+        \draw[arrow] (decide.west) -- node[above=2pt, font=\footnotesize\bfseries]{Không đạt} (revise.east);
+        \draw[arrow] (revise.north) |- (input.west);
+    \end{tikzpicture}
+    \caption{Lưu đồ quy trình kiểm chứng độc lập và đánh giá sai số}
+    \label{fig:flowchart-kiem-chung}
+\end{figure}
+
+\subsection{Bảng tổng hợp đối chiếu và phân tích sai lệch}
+% Điền số liệu thực tế thu được từ hai nguồn và nhận xét nguyên nhân sai số (làm tròn số, giả thiết mô hình, ký sinh, sai số đo...).
+\begin{table}[H]
+    \centering
+    \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}X|C{0.14}|C{0.14}|C{0.12}|C{0.11}|C{0.09}|}
+        \hline
+        \textbf{Thông số / Ca kiểm thử} & \textbf{Kết quả nhóm} & \textbf{Nguồn độc lập} & \textbf{Sai số tuyệt đối} & \textbf{Sai số (\%)} & \textbf{Đánh giá} \\
+        \hline
+        [Thông số / Ca 1] & [Giá trị] & [Giá trị] & [$\Delta x$] & [$\varepsilon\%$] & [Đạt] \\
+        \hline
+        [Thông số / Ca 2] & [Giá trị] & [Giá trị] & [$\Delta x$] & [$\varepsilon\%$] & [Đạt] \\
+        \hline
+        [Thông số / Ca 3] & [Giá trị] & [Giá trị] & [$\Delta x$] & [$\varepsilon\%$] & [Đạt] \\
+        \hline
+    \end{tabularx}
+    \caption{Bảng tổng hợp đối chiếu kết quả và đánh giá sai số}
+    \label{tab:bang-doi-chieu-sai-so}
+\end{table}
+
+[Phân tích nguyên nhân sai lệch giữa kết quả của nhóm với công cụ/số liệu độc lập và đánh giá độ tin cậy của mô hình/thiết kế/chương trình.]

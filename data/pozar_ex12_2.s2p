@@ -1,0 +1,4 @@
+! Pozar 4th Edition - Example 12.2 (p. 566-570)
+! Triquint T1G6000528 GaN HEMT at 1.9 GHz, Z0 = 50 Ohm
+# GHz S MA R 50
+1.9  0.869 -159.0  4.250 61.0  0.031 -9.0  0.507 -117.0

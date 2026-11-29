@@ -1,0 +1,7 @@
+! Pozar 4th Edition - Example 12.5 (p. 581-583)
+! GaAs MESFET at 4 GHz with Noise Parameters, Z0 = 50 Ohm
+# GHz S MA R 50
+4.0  0.60 -60.0  1.90 81.0  0.05 26.0  0.50 -60.0
+! NOISE PARAMETERS
+! Freq(GHz)  Fmin(dB)  |Gamma_opt|  ang(Gamma_opt)  rn
+4.0  1.6  0.62  100.0  0.40

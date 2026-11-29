@@ -1,0 +1,17 @@
+# Reference repositories and textbook/lecture PDFs in Project root
+.refs/
+/*.pdf
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# OS & temp files
+.DS_Store
+*.swp
+*.tmp

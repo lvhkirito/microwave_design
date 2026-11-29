@@ -1,0 +1,6 @@
+! Pozar 4th Edition - Example 12.3 (p. 573-575)
+! GaAs MESFET at 3, 4, 5 GHz, Maximum Gain (Conjugate Match), Z0 = 50 Ohm
+# GHz S MA R 50
+3.0  0.80 -89.0   2.86 99.0  0.03 56.0  0.76 -41.0
+4.0  0.72 -116.0  2.60 76.0  0.03 57.0  0.73 -54.0
+5.0  0.66 -142.0  2.39 54.0  0.03 62.0  0.72 -68.0
