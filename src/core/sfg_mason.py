@@ -211,3 +211,72 @@ def solve_amplifier_sfg(
         delta=delta
     )
 
+
+def get_sfg_mason_breakdown(
+    S: np.ndarray,
+    gamma_s: complex,
+    gamma_l: complex
+) -> Dict[str, object]:
+    """
+    Rút gọn đồ thị dòng tín hiệu SFG đầy đủ theo 4 bước chuẩn bài giảng (Steps A -> D):
+    - Step A: Các nút sóng [a1, b1, a2, b2, bS, bL]
+    - Step B: Đường tiến P1 = S21; Vòng đơn L1, L2, L3
+    - Step C: Cặp vòng không chạm L1*L2; Định thức Delta
+    - Step D: Gamma_in, Gamma_out, b2/bS + 4 độ lợi công suất (GT, GA, GP, GTU) và hệ số U.
+    """
+    from src.core.power_gains import (
+        calculate_transducer_gain,
+        calculate_available_gain,
+        calculate_operating_gain,
+        calculate_unilateral_transducer_gain,
+        calculate_unilateral_figure_of_merit,
+    )
+
+    s11 = complex(S[0, 0])
+    s12 = complex(S[0, 1])
+    s21 = complex(S[1, 0])
+    s22 = complex(S[1, 1])
+    gs = complex(gamma_s)
+    gl = complex(gamma_l)
+
+    p1 = s21
+    l1 = s11 * gs
+    l2 = s22 * gl
+    l3 = s12 * s21 * gs * gl
+    l1_l2 = l1 * l2
+
+    sfg_res = solve_amplifier_sfg(S, gs, gl)
+
+    gt_db = calculate_transducer_gain(S, gs, gl)
+    ga_db = calculate_available_gain(S, gs)
+    gp_db = calculate_operating_gain(S, gl)
+    gtu_db = calculate_unilateral_transducer_gain(S, gs, gl)
+    u_metric = calculate_unilateral_figure_of_merit(S)
+
+    return {
+        "step_a_nodes": ["a1", "b1", "a2", "b2", "bS", "bL"],
+        "step_b": {"p1": p1, "l1": l1, "l2": l2, "l3": l3},
+        "step_c": {"l1_l2": l1_l2, "delta": sfg_res.delta},
+        "step_d": {
+            "gamma_in": sfg_res.gamma_in,
+            "gamma_out": sfg_res.gamma_out,
+            "b2_bs": sfg_res.transfer_b2_bs,
+        },
+        "gains": {
+            "gt": float(10.0 ** (gt_db / 10.0)) if np.isfinite(gt_db) else 0.0,
+            "gt_db": float(gt_db),
+            "ga": float(10.0 ** (ga_db / 10.0)) if np.isfinite(ga_db) else 0.0,
+            "ga_db": float(ga_db),
+            "gp": float(10.0 ** (gp_db / 10.0)) if np.isfinite(gp_db) else 0.0,
+            "gp_db": float(gp_db),
+            "gtu": float(10.0 ** (gtu_db / 10.0)) if np.isfinite(gtu_db) else 0.0,
+            "gtu_db": float(gtu_db),
+        },
+        "unilateral": {
+            "u": float(u_metric.U),
+            "u_low_db": float(u_metric.lower_bound_db),
+            "u_high_db": float(u_metric.upper_bound_db),
+        },
+    }
+
+

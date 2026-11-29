@@ -133,6 +133,17 @@ def calculate_unilateral_gains(S: np.ndarray) -> UnilateralGains:
     )
 
 
+def calculate_unilateral_transducer_gain(
+    S: np.ndarray,
+    gamma_s: complex,
+    gamma_l: complex
+) -> float:
+    """Tính độ lợi chuyển đổi đơn hướng GTU = GS * G0 * GL (dB) khi đặt S12 = 0."""
+    S_uni = np.array(S, dtype=complex).copy()
+    S_uni[0, 1] = 0.0 + 0.0j
+    return calculate_transducer_gain(S_uni, gamma_s, gamma_l)
+
+
 def calculate_unilateral_figure_of_merit(S: np.ndarray) -> UnilateralFigureOfMerit:
     """
     Tính hệ số phẩm chất đơn hướng U và khoảng sai lệch độ lợi cho phép (dB).

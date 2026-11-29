@@ -155,3 +155,99 @@ def calculate_noise_circle(
         radius=float(radius),
         N=float(N)
     )
+
+
+def calculate_vswr_from_gamma(gamma_mag: float) -> float:
+    """Tính VSWR từ biên độ hệ số phản xạ không phối hợp |Gamma_m|."""
+    mag = float(abs(gamma_mag))
+    if mag >= 1.0:
+        return float("inf")
+    return float((1.0 + mag) / (1.0 - mag))
+
+
+def calculate_input_output_vswr(
+    S: np.ndarray,
+    gamma_s: complex,
+    gamma_l: complex,
+    bilateral: bool = True
+) -> tuple[float, float]:
+    """
+    Tính tỷ số sóng đứng vào/ra (VSWR_in, VSWR_out) tại cặp (Gamma_S, Gamma_L).
+    Gonzalez Section 3.8 (Eq. 3.8.1 - 3.8.2):
+      |Gamma_a| = |Gamma_in - Gamma_S*| / |1 - Gamma_in * Gamma_S|
+      |Gamma_b| = |Gamma_out - Gamma_L*| / |1 - Gamma_out * Gamma_L|
+    """
+    s11 = complex(S[0, 0])
+    s12 = complex(S[0, 1]) if bilateral else 0.0j
+    s21 = complex(S[1, 0])
+    s22 = complex(S[1, 1])
+    gs = complex(gamma_s)
+    gl = complex(gamma_l)
+
+    denom_in = 1.0 - s22 * gl
+    gamma_in = s11 + (s12 * s21 * gl) / denom_in if abs(denom_in) > 1e-15 else complex(np.inf, 0.0)
+
+    denom_out = 1.0 - s11 * gs
+    gamma_out = s22 + (s12 * s21 * gs) / denom_out if abs(denom_out) > 1e-15 else complex(np.inf, 0.0)
+
+    if not np.isfinite(gamma_in) or abs(1.0 - gamma_in * gs) < 1e-15:
+        vswr_in = float("inf")
+    else:
+        mag_a = abs(gamma_in - np.conj(gs)) / abs(1.0 - gamma_in * gs)
+        vswr_in = calculate_vswr_from_gamma(mag_a)
+
+    if not np.isfinite(gamma_out) or abs(1.0 - gamma_out * gl) < 1e-15:
+        vswr_out = float("inf")
+    else:
+        mag_b = abs(gamma_out - np.conj(gl)) / abs(1.0 - gamma_out * gl)
+        vswr_out = calculate_vswr_from_gamma(mag_b)
+
+    return vswr_in, vswr_out
+
+
+def calculate_vswr_circle(
+    S: np.ndarray,
+    target_vswr: float,
+    plane: str = "source",
+    fixed_gamma: complex = 0.0j,
+    bilateral: bool = True
+) -> Circle:
+    """
+    Tính tâm và bán kính vòng tròn đẳng VSWR trên mặt phẳng Nguồn (Gamma_S) hoặc Tải (Gamma_L).
+    Gonzalez Section 3.8 (Eq. 3.8.4 - 3.8.5):
+      V = ((VSWR - 1) / (VSWR + 1))^2
+      C_V = ((1 - V) * Gamma_ref*) / (1 - V * |Gamma_ref|^2)
+      R_V = sqrt(V) * (1 - |Gamma_ref|^2) / |1 - V * |Gamma_ref|^2|
+    với Gamma_ref = Gamma_in (cho mặt phẳng Gamma_S khi cố định Gamma_L)
+    hoặc Gamma_ref = Gamma_out (cho mặt phẳng Gamma_L khi cố định Gamma_S).
+    """
+    if target_vswr < 1.0:
+        raise ValueError("VSWR mục tiêu phải >= 1.0.")
+
+    s11 = complex(S[0, 0])
+    s12 = complex(S[0, 1]) if bilateral else 0.0j
+    s21 = complex(S[1, 0])
+    s22 = complex(S[1, 1])
+    g_fixed = complex(fixed_gamma)
+
+    if plane.lower() in ("source", "s", "in", "input"):
+        denom = 1.0 - s22 * g_fixed
+        gamma_ref = s11 + (s12 * s21 * g_fixed) / denom if abs(denom) > 1e-15 else complex(0.0, 0.0)
+    else:
+        denom = 1.0 - s11 * g_fixed
+        gamma_ref = s22 + (s12 * s21 * g_fixed) / denom if abs(denom) > 1e-15 else complex(0.0, 0.0)
+
+    gamma_mag_sq = abs(gamma_ref) ** 2
+    if gamma_mag_sq >= 1.0:
+        return Circle(center=np.conj(gamma_ref), radius=0.0, g=float(target_vswr))
+
+    v_sq = ((target_vswr - 1.0) / (target_vswr + 1.0)) ** 2
+    denom_c = 1.0 - v_sq * gamma_mag_sq
+    if abs(denom_c) < 1e-15:
+        return Circle(center=complex(0.0, 0.0), radius=0.0, g=float(target_vswr))
+
+    center = ((1.0 - v_sq) * np.conj(gamma_ref)) / denom_c
+    radius = (np.sqrt(v_sq) * (1.0 - gamma_mag_sq)) / abs(denom_c)
+
+    return Circle(center=center, radius=float(radius), g=float(target_vswr))
+

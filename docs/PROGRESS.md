@@ -20,6 +20,18 @@
 
 ## LOG CHI TIẾT CÁC CÔNG VIỆC ĐÃ HOÀN THÀNH
 
+### [2026-11-29] Tái Cấu Trúc Luồng Cốt Lõi (Nhánh `dev`) & Kiểm Chứng Qucs-S
+- [x] **Backup Git (`release` & `dev`):** Khởi tạo Git tại `Project/` (ignore `.refs/` và `/*.pdf`), push nhánh gốc `release` lên `https://github.com/lvhkirito/microwave_design.git` và tách nhánh `dev`.
+- [x] **Hoàn thiện Mô hình I/O Cốt Lõi (Phương án 1 - Tạm ẩn phần mở rộng khỏi UI chính):**
+  - Hợp nhất tầng `src/pipeline/` (`state.py` với nội suy tần số, `watchdog.py`, `dag_engine.py`) điều phối thuần `src/core/`.
+  - Bổ sung `get_sfg_mason_breakdown()` (Steps A $\to$ D) vào `src/core/sfg_mason.py` và `calculate_unilateral_transducer_gain()` vào `src/core/power_gains.py`.
+  - Bổ sung **Vòng tròn đẳng VSWR (`calculate_vswr_circle`, `calculate_input_output_vswr`)** vào `src/core/circles.py`.
+  - Sửa lỗi dấu điện dẫn stub ngắn mạch (`short` stub) và bổ sung **Bộ tối ưu Cách A (Gain–Noise–VSWR)** `optimize_gain_noise_vswr_tradeoff()` hỗ trợ cả **Song hướng / Đơn hướng** và **Chọn tay $(\Gamma_S, \Gamma_L)$** trong `src/core/matching.py`.
+  - Xây dựng `src/core/cosim.py`: Co-simulation ABCD hỗ trợ đầy đủ **Single-stub Open/Short & L-section LC**, tích hợp trình xuất netlist/sơ đồ Qucs-S (`.net`, `.sch`), xuất `.s2p` và chạy kiểm chứng trực tiếp qua `qucsator_rf`.
+  - Bổ sung `data/hxtr6102.s2p` giữ song song cùng `data/bfp420.s2p` và `pozar_ex12_2..5.s2p`.
+  - Nâng cấp `src/viz/smith_chart.py`, `src/viz/plotters.py` và `app.py` (4 Tabs cốt lõi).
+- [x] **Kiểm chứng:** Pass **42/42 Unit Tests (100% GREEN)** bao gồm cả đối chiếu `qucsator_rf` (sai lệch $< 0.05\text{ dB}$ với ABCD Python tại Pozar 12.3).
+
 ### [2026-11-23] Hiệu Chỉnh Chuẩn Xác 100% Bộ Thông Số Pozar 12.2 - 12.5 & Khắc Phục Inotify Queue
 Bám sát đề bài gốc sách Pozar 4th Edition (trích xuất trực tiếp từ textbook PDF và hình ảnh đề bài):
 - [x] **Hiệu chỉnh Ví dụ 12.2 (Triquint GaN HEMT 1.9 GHz):**

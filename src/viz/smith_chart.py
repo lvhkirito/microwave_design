@@ -149,13 +149,40 @@ class SmithChart:
         color: str = 'red',
         alpha: float = 0.15
     ):
-        """Tô bóng miền bất ổn định (Unstable Region) để kỹ sư trực quan hóa."""
-        theta = np.linspace(0, 2 * np.pi, 180)
-        u_circ = center.real + radius * np.cos(theta)
-        v_circ = center.imag + radius * np.sin(theta)
+        """Tô bóng miền bất ổn định (Unstable Region) có cắt gọn trong đĩa đơn vị Smith."""
+        from matplotlib.patches import Circle as MplCircle
 
+        if np.isinf(radius) or np.isnan(radius) or radius <= 0 or radius > 25.0:
+            return
+
+        unit_disk = MplCircle((0, 0), 1.0, transform=self.ax.transData)
         if not is_inside_stable:
-            # Miền bên trong vòng tròn là bất ổn định -> tô bên trong vòng tròn (giao với đĩa đơn vị)
-            # Lọc điểm bên trong đĩa đơn vị
-            self.ax.fill(u_circ, v_circ, color=color, alpha=alpha, label="Miền bất ổn định")
+            patch = MplCircle(
+                (center.real, center.imag),
+                radius,
+                facecolor=color,
+                edgecolor=color,
+                alpha=alpha,
+                linestyle='--',
+                linewidth=1.1,
+                zorder=2,
+                label="Miền bất ổn định"
+            )
+            patch.set_clip_path(unit_disk)
+            self.ax.add_patch(patch)
+        else:
+            patch = MplCircle(
+                (center.real, center.imag),
+                radius,
+                facecolor='none',
+                edgecolor=color,
+                alpha=min(0.6, alpha * 2.5),
+                linestyle='--',
+                linewidth=1.3,
+                hatch='//',
+                zorder=2,
+                label="Ngoài vòng là bất ổn định"
+            )
+            patch.set_clip_path(unit_disk)
+            self.ax.add_patch(patch)
 
