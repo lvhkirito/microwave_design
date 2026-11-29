@@ -1,0 +1,49 @@
+\newpage
+\appendix
+\section[PHỤ LỤC: CẤU TRÚC CHƯƠNG TRÌNH VÀ HƯỚNG DẪN]{\texorpdfstring{PHỤ LỤC: CẤU TRÚC CHƯƠNG TRÌNH VÀ\\ HƯỚNG DẪN TÁI LẬP KẾT QUẢ}{PHỤ LỤC: CẤU TRÚC CHƯƠNG TRÌNH VÀ HƯỚNG DẪN TÁI LẬP KẾT QUẢ}}
+
+\subsection{Tổ chức mã nguồn chương trình tự xây dựng}
+Toàn bộ mã nguồn tính toán lõi được viết thuần bằng Python (\texttt{NumPy}, \texttt{Matplotlib}) bên trong thư mục \texttt{Project/src/}; thư viện \texttt{scikit-rf} chỉ được sử dụng trong thư mục kiểm thử độc lập \texttt{Project/tests/} để đối chuẩn kết quả. Bảng~\ref{tab:phu-luc-module} tóm tắt vai trò của từng nhóm mô-đun tương ứng với các giải thuật đã trình bày tại Chương~2.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabularx}{\textwidth}{|L{0.26}|L{0.31}|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Nhóm chức năng} & \textbf{Tệp mã nguồn chính} & \textbf{Nhiệm vụ kỹ thuật} \\
+        \hline
+        Nhập \& Nội suy dữ liệu & \texttt{src/io/s2p\_parser.py} & Đọc chuẩn Touchstone \texttt{.s2p} (DB/MA/RI + khối nhiễu) và nội suy theo tần số \\
+        \hline
+        Rút gọn SFG \& Độ lợi & \texttt{src/core/sfg\_mason.py}, \texttt{power\_gains.py} & Tìm đường $P_k$, vòng $L_i$ bằng DFS; tính $\Gamma_{\text{in}}, \Gamma_{\text{out}}, G_T, G, G_A, U$ \\
+        \hline
+        Ổn định \& Vòng tròn & \texttt{src/core/stability.py}, \texttt{circles.py} & Tính $K, |\Delta|, \mu$ và tâm, bán kính vòng tròn ổn định, $G_A, G_P, F, \text{VSWR}$ \\
+        \hline
+        Thiết kế \& Phối hợp & \texttt{src/core/matching.py}, \texttt{microstrip.py} & Chọn $(\Gamma_S, \Gamma_L)$; tổng hợp Single-Stub, L-Section và quy đổi vi dải Hammerstad--Jensen \\
+        \hline
+        Mô phỏng khép kín & \texttt{src/core/cosim.py} & Nhân chuỗi $ABCD$ toàn dải tần; sinh netlist và gọi trực tiếp \texttt{qucsator\_rf} \\
+        \hline
+        Đồ thị Smith \& Giao diện & \texttt{src/viz/smith\_chart.py}, \texttt{plotters.py}, \texttt{app.py} & Dựng lưới đồ thị Smith thuần Matplotlib, vẽ sơ đồ mạch và ứng dụng Web Streamlit \\
+        \hline
+        Kiểm thử \& Xuất hình & \texttt{tests/}, \texttt{scripts/\allowbreak export\_report\_figures.py} & Bộ 67 ca kiểm thử tự động đối chuẩn Pozar / \texttt{scikit-rf} / \texttt{Qucs-S} và xuất hình báo cáo \\
+        \hline
+    \end{tabularx}
+    \caption{Cấu trúc các mô-đun mã nguồn của chương trình tự xây dựng}
+    \label{tab:phu-luc-module}
+\end{table}
+
+\subsection{Hướng dẫn chạy thực thi và tái lập toàn bộ kết quả}
+Toàn bộ giao diện tương tác, bộ kiểm thử đối chuẩn và các hình minh họa trong báo cáo có thể được khởi chạy tái lập trực tiếp từ thư mục \texttt{Project/} bằng các lệnh sau:
+
+\begin{lstlisting}[language=bash, caption={Lệnh cài đặt môi trường, khởi chạy giao diện thiết kế và kiểm chứng tự động}]
+# 1. Cai dat cac thu vien phu thuoc
+pip install -r requirements.txt
+
+# 2. Chay toan bo 67 ca kiem thu doi chuan Pozar, scikit-rf va Qucs-S
+pytest -q
+
+# 3. Tai lap 5 hinh anh ket qua tu chuong trinh va Qucs-S cho bao cao
+python3 scripts/export_report_figures.py
+
+# 4. Khoi chay ung dung thiet ke tuong tac tren trinh duyet
+streamlit run app.py
+\end{lstlisting}

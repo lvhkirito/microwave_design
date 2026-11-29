@@ -1,121 +1,199 @@
 \newpage
-\section{KIỂM CHỨNG ĐỘC LẬP VÀ ĐÁNH GIÁ SAI SỐ}
+\section[ĐÁNH GIÁ KẾT QUẢ]{\texorpdfstring{ĐÁNH GIÁ KẾT QUẢ}{ĐÁNH GIÁ KẾT QUẢ}}
 
-\subsection{Công cụ và nguồn số liệu kiểm chứng độc lập}
-% Nêu rõ công cụ/nguồn độc lập dùng để đối chiếu với kết quả của nhóm (ví dụ: tính tay, số liệu giáo trình, phần mềm mô phỏng độc lập, thư viện chuẩn, hoặc kết quả đo VNA).
-[Mô tả nguồn số liệu hoặc công cụ kiểm chứng độc lập, điều kiện biên và các tiêu chí đánh giá độ chính xác.]
+\subsection{\texorpdfstring{Phương pháp kiểm chứng và tiêu chí sai số $\varepsilon \le 5\%$}{Phương pháp kiểm chứng và tiêu chí sai số <= 5\%}}
+Để kiểm tra độ tin cậy của chương trình tự xây dựng ở cả phần tính toán giải tích lẫn mô phỏng mạch khép kín, ta đối chiếu kết quả thu được với ba nguồn tham chiếu độc lập:
+\begin{enumerate}
+    \item \textbf{Các ví dụ chuẩn trong giáo trình Pozar~\cite{pozar2012}:} So sánh trực tiếp các thông số ổn định ($K, |\Delta|$, vòng tròn ổn định), độ lợi ($G_{T,\max}, G_{TU,\max}$), hệ số đơn hướng ($U$), vòng tròn đẳng độ lợi/nhiễu và kích thước dây chêm với kết quả giải tay của Ví dụ~12.2, 12.3, 12.4 và 12.5.
+    \item \textbf{Thư viện \texttt{scikit-rf}:} So sánh kết quả số học của chương trình tự viết với các hàm tính toán chuẩn trong thư viện \texttt{scikit-rf} (chỉ dùng trong bộ kiểm thử độc lập, không tham gia vào thuật toán thiết kế) thông qua 67 ca kiểm tra tự động.
+    \item \textbf{Phần mềm mô phỏng mạch \texttt{Qucs-S} (\texttt{qucsator\_rf}):} Xuất sơ đồ mạch khuếch đại đã tổng hợp (gồm khối tham số tán xạ linh kiện và hai mạng phối hợp dây chêm đơn vào/ra) sang \texttt{Qucs-S}, sau đó so sánh đáp ứng $|S_{21}(f)|, |S_{11}(f)|, |S_{22}(f)|$ và $\text{VSWR}(f)$ với mô hình nhân chuỗi ma trận $ABCD$ tự xây dựng.
+\end{enumerate}
 
-\subsection{Lưu đồ quy trình kiểm chứng và đánh giá sai số}
-Quy trình đối chiếu kết quả của nhóm với công cụ hoặc nguồn số liệu độc lập và đánh giá sai số được mô tả như Hình~\ref{fig:flowchart-kiem-chung}.
+\textbf{Tiêu chí đánh giá sai số:} Sai số tương đối giữa giá trị tính từ chương trình tự xây dựng ($X_{\text{tự xây dựng}}$) và giá trị tham chiếu ($X_{\text{chuẩn}}$) được tính theo:
+\begin{equation}
+    \varepsilon = \frac{|X_{\text{tự xây dựng}} - X_{\text{chuẩn}}|}{|X_{\text{chuẩn}}|} \times 100\% \;\le\; 5\%.
+    \label{eq:error-criterion}
+\end{equation}
+Ngưỡng chấp nhận $\varepsilon \le 5\%$ được đặt ra để bao phủ sai số làm tròn 2--3 chữ số có nghĩa trong giáo trình in sẵn; riêng khi đối chiếu số học giữa các công cụ tính toán máy tính (\texttt{scikit-rf} và \texttt{Qucs-S}), ta kỳ vọng sai lệch ở mức thấp hơn đáng kể ($\varepsilon < 0.1\%$).
+
+\subsection{Quy trình đối chiếu kết quả}
+Hình~\ref{fig:flowchart-kiem-chung} tóm tắt luồng đối chiếu song song giữa chương trình tự xây dựng và các nguồn tham chiếu độc lập kèm bước kiểm tra ngưỡng sai số $\varepsilon \le 5\%$.
 
 \begin{figure}[H]
     \centering
+    \resizebox{0.96\textwidth}{!}{%
     \begin{tikzpicture}[
-        node distance=0.85cm and 0.9cm,
-        font=\small,
-        startstop/.style={
-            rectangle, rounded corners=6pt, draw=blue!60!black, fill=blue!8,
-            thick, align=center, minimum height=1.0cm, text width=6.4cm
-        },
-        process/.style={
-            rectangle, draw=black!75, fill=gray!8,
-            thick, align=center, minimum height=1.1cm, text width=5.0cm
-        },
-        wideprocess/.style={
-            rectangle, draw=black!75, fill=gray!8,
-            thick, align=center, minimum height=1.2cm, text width=8.2cm
-        },
-        decision/.style={
-            diamond, aspect=2.3, draw=orange!75!black, fill=orange!10,
-            thick, align=center, inner sep=2pt, text width=3.5cm
-        },
-        accept/.style={
-            rectangle, rounded corners=6pt, draw=OliveGreen!80!black, fill=OliveGreen!12,
-            thick, align=center, minimum height=1.0cm, text width=6.4cm
-        },
-        revise/.style={
-            rectangle, draw=BrickRed!75!black, fill=BrickRed!8,
-            thick, align=center, minimum height=1.0cm, text width=3.3cm
-        },
-        arrow/.style={-{Stealth[length=2.4mm]}, thick, draw=black!80}
+        node distance=0.45cm and 0.8cm,
+        box/.style={rectangle, rounded corners=3pt, draw=blue!70!black, fill=blue!5, thick, text width=4.7cm, align=center, minimum height=0.82cm, font=\small},
+        widebox/.style={rectangle, rounded corners=3pt, draw=blue!70!black, fill=blue!5, thick, text width=10.6cm, align=center, minimum height=0.76cm, font=\small},
+        dec/.style={diamond, aspect=2.8, draw=orange!80!black, fill=orange!10, thick, align=center, font=\small, inner sep=1.5pt},
+        okbox/.style={rectangle, rounded corners=3pt, draw=green!55!black, fill=green!8, thick, text width=9.2cm, align=center, minimum height=0.74cm, font=\small},
+        errbox/.style={rectangle, rounded corners=3pt, draw=red!70!black, fill=red!6, thick, text width=3.1cm, align=center, minimum height=0.74cm, font=\footnotesize},
+        arrow/.style={-{Stealth[length=2.2mm]}, thick}
     ]
-        % Bước 1: Đầu vào chuẩn hóa
-        \node[startstop] (input) {
-            \textbf{Đầu vào \& Cấu hình kiểm thử}\\
-            \footnotesize (Thông số bài toán, dải tần, điều kiện biên)
-        };
+        \node[widebox] (input) {\textbf{Bộ dữ liệu kiểm chứng}\\ Pozar Ví dụ 12.2--12.5 và dữ liệu đo thực tế \textbf{ATF-34143} ($f_0 = 6.0\text{ GHz}$)};
 
-        % Điểm rẽ nhánh
-        \coordinate[below=0.55cm of input] (split);
+        \coordinate (split) at ($(input.south)+(0,-0.32)$);
+        \node[box, below left=0.58cm and -4.9cm of input] (group) {\textbf{Chương trình tự xây dựng}\\ Tính tay SFG Mason, Đồ thị Smith\\ \& Mô phỏng chuỗi $ABCD$};
+        \node[box, below right=0.58cm and -4.9cm of input] (indep) {\textbf{Nguồn tham chiếu độc lập}\\ Số liệu giáo trình Pozar,\\ Thư viện \texttt{scikit-rf} \& \texttt{Qucs-S}};
 
-        % Bước 2: Hai luồng song song (Nhóm vs. Độc lập)
-        \node[process, below=0.6cm of split, xshift=-3.3cm] (group) {
-            \textbf{Kết quả của nhóm ($X_{\text{nhóm}}$)}\\
-            \footnotesize (Mô hình / Thiết kế / Chương trình)
-        };
-        \node[process, below=0.6cm of split, xshift=3.3cm] (indep) {
-            \textbf{Nguồn kiểm chứng độc lập ($X_{\text{chuẩn}}$)}\\
-            \footnotesize (Tính tay / Giáo trình / Công cụ / Đo đạc)
-        };
+        \coordinate (merge) at ($(group.south)!0.5!(indep.south) + (0,-0.35)$);
+        \node[widebox, below=0.38cm of merge] (compare) {\textbf{Tính sai lệch tương đối $\varepsilon$ (\%) và sai lệch biên độ (dB)}\\ trên các đại lượng: $K, |\Delta|, C/R, G_T, F, |S_{21}|, |S_{11}|, |S_{22}|, \text{VSWR}$};
 
-        % Điểm hợp nhánh
-        \coordinate (merge) at ($(group.south)!0.5!(indep.south) + (0,-0.55cm)$);
+        \node[dec, below=0.48cm of compare] (decide) {$\varepsilon \le 5\%$?};
+        \node[okbox, below=0.52cm of decide] (accept) {\textbf{Chấp nhận kết quả tính toán và mô phỏng}\\ Ghi nhận thực tế: $\varepsilon \le 2.08\%$ so với Pozar và $\le 0.003\%$ so với \texttt{Qucs-S}};
+        \node[errbox, left=1.05cm of decide] (revise) {Rà soát công thức,\\ dấu pha \& hiệu chỉnh};
 
-        % Bước 3: Tính sai số
-        \node[wideprocess, below=0.55cm of merge] (compare) {
-            \textbf{Đối chiếu \& Tính toán sai số}\\
-            \footnotesize $\Delta x = \left|X_{\text{nhóm}} - X_{\text{chuẩn}}\right|, \qquad \varepsilon(\%) = \dfrac{\left|X_{\text{nhóm}} - X_{\text{chuẩn}}\right|}{\left|X_{\text{chuẩn}}\right|} \times 100\%$
-        };
-
-        % Bước 4: Đánh giá ngưỡng
-        \node[decision, below=0.85cm of compare] (decide) {
-            \textbf{Sai số $\le$ ngưỡng}\\
-            \textbf{cho phép?}
-        };
-
-        % Nhánh Không đạt -> Hiệu chỉnh
-        \node[revise, left=1.25cm of decide] (revise) {
-            \textbf{Phân tích nguyên nhân}\\
-            \footnotesize Hiệu chỉnh mô hình /\\ thuật toán / thiết kế
-        };
-
-        % Nhánh Đạt -> Kết luận kiểm chứng
-        \node[accept, below=0.95cm of decide] (accept) {
-            \textbf{Nghiệm thu \& Lập bảng đối chiếu}\\
-            \footnotesize Ghi nhận mức độ tin cậy và giới hạn mô hình
-        };
-
-        % Kết nối mũi tên
         \draw[arrow] (input.south) -- (split) -| (group.north);
         \draw[arrow] (split) -| (indep.north);
         \draw[arrow] (group.south) |- (merge) -- (compare.north);
         \draw[arrow] (indep.south) |- (merge);
         \draw[arrow] (compare.south) -- (decide.north);
-        \draw[arrow] (decide.south) -- node[right=2pt, font=\footnotesize\bfseries]{Đạt ($\le \varepsilon_{\max}$)} (accept.north);
-        \draw[arrow] (decide.west) -- node[above=2pt, font=\footnotesize\bfseries]{Không đạt} (revise.east);
-        \draw[arrow] (revise.north) |- (input.west);
-    \end{tikzpicture}
-    \caption{Lưu đồ quy trình kiểm chứng độc lập và đánh giá sai số}
+        \draw[arrow] (decide.south) -- node[right=3pt, font=\footnotesize\bfseries]{Đạt ($\varepsilon \le 5\%$)} (accept.north);
+        \draw[arrow] (decide.west) -- node[above=3pt, midway, font=\footnotesize\bfseries]{$\varepsilon > 5\%$} (revise.east);
+        \draw[arrow, dashed, draw=red!75!black] (revise.west) -- ++(-0.55,0) |- (input.west);
+    \end{tikzpicture}%
+    }
+    \caption{Quy trình đối chiếu kết quả giữa chương trình tự xây dựng và các nguồn tham chiếu độc lập}
     \label{fig:flowchart-kiem-chung}
 \end{figure}
 
-\subsection{Bảng tổng hợp đối chiếu và phân tích sai lệch}
-% Điền số liệu thực tế thu được từ hai nguồn và nhận xét nguyên nhân sai số (làm tròn số, giả thiết mô hình, ký sinh, sai số đo...).
+\subsection{Kết quả đối chiếu và đánh giá phương án thiết kế}
+
+\subsubsection{\texorpdfstring{Đối chiếu với giáo trình Pozar (Ví dụ 12.2--12.5) và thư viện \texttt{scikit-rf}}{Đối chiếu với giáo trình Pozar và thư viện scikit-rf}}
+Bảng~\ref{tab:bang-doi-chieu-pozar} tổng hợp kết quả so sánh giữa chương trình tự xây dựng, số liệu giải tay trong giáo trình Pozar~\cite{pozar2012} và thư viện \texttt{scikit-rf}. Ở bộ 67 ca kiểm tra tự động, sai lệch so với \texttt{scikit-rf} nhỏ hơn $10^{-4}$ ($< 0.01\%$). Khoảng sai lệch $0.06\% - 2.08\%$ so với số in trong giáo trình Pozar chủ yếu do quá trình làm tròn trung gian 2--3 chữ số thập phân trong sách và đều nằm dưới ngưỡng $5\%$.
+
 \begin{table}[H]
     \centering
-    \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}X|C{0.14}|C{0.14}|C{0.12}|C{0.11}|C{0.09}|}
+    \small
+    \begin{tabularx}{\textwidth}{|L{0.19}|>{\raggedright\arraybackslash}X|C{0.14}|C{0.14}|C{0.10}|C{0.09}|}
         \hline
-        \textbf{Thông số / Ca kiểm thử} & \textbf{Kết quả nhóm} & \textbf{Nguồn độc lập} & \textbf{Sai số tuyệt đối} & \textbf{Sai số (\%)} & \textbf{Đánh giá} \\
+        \textbf{Bài toán chuẩn} & \textbf{Thông số kiểm tra} & \textbf{Pozar / \texttt{skrf}} & \textbf{Tự xây dựng} & \textbf{Sai số} & \textbf{Đạt $\le 5\%$} \\
         \hline
-        [Thông số / Ca 1] & [Giá trị] & [Giá trị] & [$\Delta x$] & [$\varepsilon\%$] & [Đạt] \\
+        \multirow{4}{=}{\textbf{Pozar 12.2}\\ \scriptsize ($1.9\text{ GHz}$, $K<1$)}
+        & Định thức $|\Delta|$ & $0.336$ & $0.3362$ & $0.06\%$ & Đạt \\
+        \cline{2-6}
+        & Hệ số $K$ (\texttt{skrf}: $0.3826$) & $0.383$ & $0.3826$ & $0.10\%$ & Đạt \\
+        \cline{2-6}
+        & Vòng tải $C_L, R_L$ & $1.59,\ 0.915$ & $1.593,\ 0.915$ & $0.19\%$ & Đạt \\
+        \cline{2-6}
+        & Vòng nguồn $C_S, R_S$ & $1.09,\ 0.205$ & $1.095,\ 0.205$ & $0.46\%$ & Đạt \\
         \hline
-        [Thông số / Ca 2] & [Giá trị] & [Giá trị] & [$\Delta x$] & [$\varepsilon\%$] & [Đạt] \\
+        \multirow{3}{=}{\textbf{Pozar 12.3}\\ \scriptsize ($4.0\text{ GHz}$, Liên hợp)}
+        & Hệ số $K$ (\texttt{skrf}: $1.1948$) & $1.19$ & $1.1948$ & $0.40\%$ & Đạt \\
+        \cline{2-6}
+        & Độ lợi $G_{T,\max}$ (dB) & $16.70$ & $16.71$ & $0.06\%$ & Đạt \\
+        \cline{2-6}
+        & Dây chêm vào $(d_1, l_1)\lambda$ & $0.120,\ 0.206$ & $0.119,\ 0.206$ & $0.83\%$ & Đạt \\
         \hline
-        [Thông số / Ca 3] & [Giá trị] & [Giá trị] & [$\Delta x$] & [$\varepsilon\%$] & [Đạt] \\
+        \multirow{3}{=}{\textbf{Pozar 12.4}\\ \scriptsize ($4.0\text{ GHz}$, Đơn hướng)}
+        & Độ lợi $G_{TU,\max}$ (dB) & $13.49$ & $13.49$ & $0.00\%$ & Đạt \\
+        \cline{2-6}
+        & Vòng $G_S=3\text{ dB}$ ($C, R$) & $0.706,\ 0.166$ & $0.705,\ 0.168$ & $1.20\%$ & Đạt \\
+        \cline{2-6}
+        & Vòng $G_L=1\text{ dB}$ ($C, R$) & $0.520,\ 0.303$ & $0.520,\ 0.303$ & $0.00\%$ & Đạt \\
+        \hline
+        \multirow{4}{=}{\textbf{Pozar 12.5}\\ \scriptsize ($4.0\text{ GHz}$, LNA)}
+        & Hệ số $K$ (\texttt{skrf}: $2.7784$) & $2.78$ & $2.7784$ & $0.06\%$ & Đạt \\
+        \cline{2-6}
+        & Hệ số đơn hướng $U$ & $0.059$ & $0.0594$ & $0.68\%$ & Đạt \\
+        \cline{2-6}
+        & Vòng nhiễu $F=2\text{ dB}$ ($C_F, R_F$) & $0.56,\ 0.24$ & $0.563,\ 0.245$ & $2.08\%$ & Đạt \\
+        \cline{2-6}
+        & Độ lợi thực tế $G_T$ (dB) & $8.37$ & $8.36$ & $0.12\%$ & Đạt \\
         \hline
     \end{tabularx}
-    \caption{Bảng tổng hợp đối chiếu kết quả và đánh giá sai số}
-    \label{tab:bang-doi-chieu-sai-so}
+    \caption{Bảng đối chiếu kết quả giữa chương trình tự xây dựng, giáo trình Pozar và \texttt{scikit-rf}}
+    \label{tab:bang-doi-chieu-pozar}
 \end{table}
 
-[Phân tích nguyên nhân sai lệch giữa kết quả của nhóm với công cụ/số liệu độc lập và đánh giá độ tin cậy của mô hình/thiết kế/chương trình.]
+Đối với mạch phối hợp khép kín của bài toán LNA chuẩn Pozar Ví dụ~12.5 ($\Gamma_S = 0.53\angle 75^\circ,\ \Gamma_L = 0.50\angle 60^\circ$ tại $4.0\text{ GHz}$), Hình~\ref{fig:pozar-12-5-cosim} cho thấy đường cong từ mô phỏng $ABCD$ tự xây dựng bám sát các điểm mô phỏng của \texttt{Qucs-S} trên dải $3.0 - 5.0\text{ GHz}$. Tại $f_0 = 4.0\text{ GHz}$, cả hai công cụ cho giá trị $|S_{21}| = 8.36\text{ dB}$, $|S_{11}| = -16.92\text{ dB}$ và $|S_{22}| = -20.50\text{ dB}$ (sai lệch $< 10^{-4}\text{ dB}$).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.86\textwidth]{images/pozar_12_5_cosim_qucs.png}
+    \caption{Đối chiếu đáp ứng tần số mạch LNA chuẩn Pozar Ví dụ~12.5 ($4.0\text{ GHz}$) giữa mô phỏng $ABCD$ tự xây dựng và phần mềm \texttt{Qucs-S} (\texttt{qucsator\_rf})}
+    \label{fig:pozar-12-5-cosim}
+\end{figure}
+
+\subsubsection{\texorpdfstring{Đối chiếu mô phỏng mạch thực tế \texttt{ATF-34143} ($6.0\text{ GHz}$) với \texttt{Qucs-S}}{Đối chiếu mô phỏng mạch thực tế ATF-34143 tại 6.0 GHz với Qucs-S}}
+Bảng~\ref{tab:bang-doi-chieu-atf34143} và Hình~\ref{fig:atf34143-cosim} so sánh kết quả tính tay bằng SFG tại Mục~1.3, mô phỏng chuỗi $ABCD$ tự xây dựng và phần mềm mô phỏng \texttt{Qucs-S} cho mạch khuếch đại phối hợp liên hợp cực đại (dây chêm đơn hở mạch) dùng transistor thực tế \textbf{ATF-34143} tại $f_0 = 6.0\text{ GHz}$.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}X|C{0.16}|C{0.16}|C{0.16}|C{0.15}|}
+        \hline
+        \textbf{Thông số đánh giá tại $6.0\text{ GHz}$} & \textbf{Tính tay / SFG} & \textbf{Mô phỏng $ABCD$} & \textbf{Mô phỏng \texttt{Qucs-S}} & \textbf{Sai lệch $\varepsilon$} \\
+        \hline
+        Độ lợi truyền $|S_{21}|$ / $G_T$ (dB) & $13.0265$ & $13.0265$ & $13.0265$ & $0.0000\%$ \\
+        \hline
+        Phản xạ ngõ vào $|S_{11}|$ (dB) & $-\infty$ & $-62.2949$ & $-62.2933$ & $0.0026\%$ \\
+        \hline
+        Phản xạ ngõ ra $|S_{22}|$ (dB) & $-\infty$ & $-60.6786$ & $-60.6780$ & $0.0010\%$ \\
+        \hline
+        Tỷ số sóng đứng $\text{VSWR}_{\text{in}}$ & $1.0000$ & $1.0015$ & $1.0015$ & $0.0000\%$ \\
+        \hline
+        Tỷ số sóng đứng $\text{VSWR}_{\text{out}}$ & $1.0000$ & $1.0019$ & $1.0019$ & $0.0000\%$ \\
+        \hline
+        Hệ số ổn định Rollett $K$ & $1.0138$ & $1.0138$ & $1.0138$ (\texttt{skrf}) & $0.0000\%$ \\
+        \hline
+    \end{tabularx}
+    \caption{Bảng đối chiếu mạch khuếch đại thực tế ATF-34143 tại $6.0\text{ GHz}$ (Phương án~1)}
+    \label{tab:bang-doi-chieu-atf34143}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.86\textwidth]{images/atf34143_6ghz_cosim_qucs.png}
+    \caption{Đối chiếu đáp ứng tần số mạch khuếch đại ATF-34143 tại $6.0\text{ GHz}$ (Phương án~1 -- Phối hợp liên hợp cực đại) giữa mô phỏng $ABCD$ tự xây dựng và \texttt{Qucs-S} trên dải $4.5 - 7.5\text{ GHz}$}
+    \label{fig:atf34143-cosim}
+\end{figure}
+
+\textbf{Nhận xét:} Trên Hình~\ref{fig:atf34143-cosim}, đường đáp ứng từ thuật toán $ABCD$ và các điểm mô phỏng của \texttt{Qucs-S} cho sai lệch rất nhỏ trên toàn dải quét $4.5 - 7.5\text{ GHz}$. Tại $f_0 = 6.0\text{ GHz}$, độ lợi đạt $13.03\text{ dB}$ cùng phản xạ vào/ra xuống dưới $-60\text{ dB}$ ($|S_{11}| = -62.29\text{ dB},\ |S_{22}| = -60.68\text{ dB}$). Tại vùng quanh $7.02\text{ GHz}$, khi chiều dài dây chêm hở mạch tiến gần $\lambda/4$ tạo ngắn mạch về mass khiến $|S_{21}|$ giảm sâu xuống khoảng $-65\text{ dB}$, cả hai bộ mô phỏng vẫn cho kết quả gần như giống nhau và giữ điều kiện ổn định $|S_{11}| < 1,\ |S_{22}| < 1$.
+
+\subsubsection{\texorpdfstring{Đánh giá và lựa chọn phương án thiết kế trên \texttt{ATF-34143} ($6.0\text{ GHz}$)}{Đánh giá và lựa chọn phương án thiết kế trên ATF-34143 tại 6.0 GHz}}
+Quan sát Hình~\ref{fig:atf34143-cosim} cho thấy hạn chế của \textbf{Phương án~1 (Phối hợp liên hợp cực đại)}: vì $|\Gamma_{MS}| = 0.9065$ nằm gần biên đĩa Smith, mạch phối hợp có hệ số phẩm chất $Q$ cao khiến vùng phối hợp tại $6.0\text{ GHz}$ khá hẹp ($\text{BW}_{1\text{dB}} = 1.5\% \approx 90\text{ MHz}$) và hệ số nhiễu tăng lên $F = 3.00\text{ dB}$. Để có cơ sở lựa chọn phương án phù hợp hơn cho thực tế, ta tổng hợp và đối chiếu thêm với \texttt{Qucs-S} \textbf{Phương án~2 (Đánh đổi LNA với ràng buộc $F \le 1.50\text{ dB}$, $\text{VSWR}_{\text{in}} \le 2.0$, $\text{VSWR}_{\text{out}} \le 1.5$)}. Bảng~\ref{tab:so-sanh-phuong-an} tổng hợp các chỉ tiêu của hai phương án.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \begin{tabularx}{\textwidth}{|L{0.25}|C{0.20}|C{0.20}|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Tiêu chí đánh giá} & \textbf{Phương án 1} \scriptsize (Liên hợp cực đại) & \textbf{Phương án 2} \scriptsize (Đánh đổi LNA) & \textbf{Nhận xét so sánh} \\
+        \hline
+        Điểm nguồn $\Gamma_S$ & $0.9065\angle -118.6^\circ$ & $0.7843\angle -120.0^\circ$ & PA2 lùi xa biên $|\Gamma|=1$, ít nhạy dung sai hơn \\
+        \hline
+        Điểm tải $\Gamma_L$ & $0.7698\angle -179.7^\circ$ & $0.5808\angle -173.5^\circ$ & PA2 dễ thi công mạch phối hợp hơn \\
+        \hline
+        Độ lợi $G_T$ / $|S_{21}|$ (dB) & $\mathbf{13.03}$ & $12.76$ & PA2 giảm nhẹ $0.27\text{ dB}$ \\
+        \hline
+        Hệ số nhiễu $F$ (dB) & $3.00$ & $\mathbf{1.50}$ & PA2 giảm được $1.50\text{ dB}$ nhiễu \\
+        \hline
+        $\text{VSWR}_{\text{in}}$ / $\text{VSWR}_{\text{out}}$ & $\mathbf{1.00}$ / $\mathbf{1.00}$ & $1.32$ / $\mathbf{1.00}$ & Cả hai đạt chuẩn $\text{VSWR} < 1.5$ \\
+        \hline
+        Suy hao phản xạ $|S_{11}|$ / $|S_{22}|$ & $-62.3$ / $-60.7\text{ dB}$ & $-17.2$ / $-62.6\text{ dB}$ & Đều thấp hơn ngưỡng $-10\text{ dB}$ \\
+        \hline
+        Băng thông $\text{BW}_{1\text{dB}}$ & $1.5\%$ ($90\text{ MHz}$) & $\mathbf{4.0\%}$ ($240\text{ MHz}$) & PA2 rộng gấp $2.67$ lần PA1 \\
+        \hline
+        Kích thước vi dải RO4003C \scriptsize $(d_1,l_1) / (d_2,l_2)$ (mm) & $(13.47, 6.40)$ / $(1.64, 5.62)$ & $(14.08, 5.70)$ / $(2.00, 4.58)$ & PA2 có dây chêm ngắn gọn hơn \\
+        \hline
+        Sai lệch $|S_{21}|$ vs \texttt{Qucs-S} & $0.0000\text{ dB}$ & $0.0000\text{ dB}$ & Sai lệch không đáng kể \\
+        \hline
+    \end{tabularx}
+    \caption{So sánh định lượng hai phương án thiết kế khuếch đại dùng ATF-34143 tại $6.0\text{ GHz}$}
+    \label{tab:so-sanh-phuong-an}
+\end{table}
+
+\textbf{Đánh giá và lựa chọn phương án:}
+\begin{itemize}
+    \item \textbf{Chọn Phương án~2 (Đánh đổi LNA)} làm phương án đề xuất cho tầng khuếch đại đầu thu cao tần tại $6.0\text{ GHz}$: so với Phương án~1, Phương án~2 chỉ giảm $0.27\text{ dB}$ độ lợi ($12.76\text{ dB}$ so với $13.03\text{ dB}$) nhưng giảm được $1.50\text{ dB}$ hệ số nhiễu (còn $1.50\text{ dB}$), mở rộng băng thông $-1\text{ dB}$ lên $4.0\%$ ($240\text{ MHz}$), đồng thời vẫn giữ phản xạ ngõ vào thấp ($|S_{11}| = -17.17\text{ dB},\ \text{VSWR}_{\text{in}} = 1.32$) và phối hợp tốt ở ngõ ra ($\text{VSWR}_{\text{out}} = 1.00$). Ngoài ra, việc giảm $|\Gamma_S|$ từ $0.9065$ xuống $0.7843$ giúp mạch ít bị ảnh hưởng hơn bởi sai số gia công mạch in và dung sai điện môi.
+    \item \textbf{Phương án~1 (Phối hợp liên hợp cực đại)} được giữ làm mốc tham khảo cho giới hạn độ lợi cực đại ($G_{T,\max} = 13.03\text{ dB}$) khi ứng dụng chỉ yêu cầu khuếch đại băng hẹp và không đặt nặng chỉ tiêu nhiễu.
+\end{itemize}
+
+\subsection{Tổng kết kết quả đối chiếu}
+Từ các kết quả kiểm tra trên 4 ví dụ chuẩn của giáo trình Pozar và 2 phương án thiết kế trên linh kiện thực tế \textbf{ATF-34143} ($6.0\text{ GHz}$), ta rút ra hai nhận xét chính:
+\begin{itemize}
+    \item \textbf{Mức độ sai số:} Sai lệch so với các giá trị làm tròn trong giáo trình Pozar nằm trong khoảng $0.00\% - 2.08\%$ (nhỏ hơn ngưỡng cho phép $\varepsilon \le 5\%$); sai lệch giữa chương trình tự viết, \texttt{scikit-rf} và \texttt{Qucs-S} dưới $0.003\%$ ($\Delta|S_{21}| = 0.0000\text{ dB}$).
+    \item \textbf{Ý nghĩa thiết kế:} Kết quả mô phỏng mạch khép kín theo dải tần giúp đánh giá thêm băng thông hoạt động, điểm cộng hưởng $\lambda/4$ ngoài băng và lợi ích thực tế của việc đánh đổi giữa độ lợi, hệ số nhiễu và $\text{VSWR}$ trên đồ thị Smith.
+\end{itemize}

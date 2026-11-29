@@ -1,16 +1,17 @@
 \newpage
-\section{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+\section[KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN]{\texorpdfstring{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}}
 
-\subsection{Kết quả đạt được}
-% Tóm tắt mức độ đáp ứng các chỉ tiêu ban đầu, điểm nổi bật của mô hình/thiết kế/chương trình và kết quả kiểm chứng.
-\begin{itemize}
-    \item [Kết quả đạt được về phân tích lý thuyết và tính toán ban đầu.]
-    \item [Kết quả đạt được về mô hình, thiết kế hoặc chương trình tự xây dựng.]
-    \item [Kết quả kiểm chứng độc lập và mức sai số đạt được.]
-\end{itemize}
+\subsection{Các kết quả đạt được}
+Trong phạm vi bài tập lớn, nhóm đã thực hiện các nội dung chính cho bài toán phân tích và thiết kế mạch khuếch đại siêu cao tần một tầng:
+\begin{enumerate}
+    \item \textbf{Hệ thống hóa cơ sở lý thuyết theo quy tắc Mason:} Trình bày quá trình suy luận từ đồ thị dòng tín hiệu (SFG) hai cửa đến các biểu thức $\Gamma_{\text{in}}, \Gamma_{\text{out}}$, các định nghĩa độ lợi ($G_T, G, G_A, G_{TU}, U$), tiêu chuẩn ổn định ($K, |\Delta|, \mu$), các họ vòng tròn thiết kế ($G, F, \text{VSWR}$) trên đồ thị Smith và công thức tổng hợp mạch phối hợp vi dải.
+    \item \textbf{Xây dựng chương trình tính toán và trực quan hóa bằng Python thuần:} Cài đặt các thuật toán đọc/nội suy dữ liệu Touchstone, rút gọn SFG bằng DFS và quy tắc Mason, khảo sát ổn định, dựng đồ thị Smith kép, tổng hợp mạch dây chêm đơn/L-section và mô phỏng mạch khép kín theo chuỗi ma trận $ABCD$ mà không dùng thư viện RF có sẵn (chi tiết tại Phụ lục~A).
+    \item \textbf{Tính tay và so sánh phương án thiết kế trên transistor ATF-34143 tại $6.0\text{ GHz}$:} Từ bảng so sánh định lượng, phương án đánh đổi LNA ($G_T = 12.76\text{ dB}$, $F = 1.50\text{ dB}$, $\text{VSWR}_{\text{in}} = 1.32$, $\text{VSWR}_{\text{out}} = 1.00$, $\text{BW}_{1\text{dB}} = 4.0\%$) được đề xuất cho thực tế chế tạo nhờ giảm nhiễu và mở rộng băng thông so với phương án phối hợp liên hợp cực đại ($G_{T,\max} = 13.03\text{ dB}$, $F = 3.00\text{ dB}$, $\text{BW}_{1\text{dB}} = 1.5\%$).
+    \item \textbf{Kiểm chứng kết quả với nguồn độc lập:} Đối chiếu trên các ví dụ Pozar (12.2--12.5), thư viện \texttt{scikit-rf} và phần mềm mô phỏng \texttt{Qucs-S} cho sai số tối đa $2.08\%$ so với số làm tròn trong sách và dưới $0.003\%$ so với phần mềm mô phỏng, thỏa mãn tiêu chí $\varepsilon \le 5\%$.
+\end{enumerate}
 
-\subsection{Hạn chế và hướng phát triển}
+\subsection{Hạn chế hiện tại và hướng phát triển}
 \begin{itemize}
-    \item \textbf{Hạn chế hiện tại:} [Nêu các giả thiết đơn giản hóa, giới hạn băng thông/tần số, điều kiện đo hoặc phạm vi chưa khảo sát.]
-    \item \textbf{Hướng phát triển:} [Đề xuất hướng nâng cấp mô hình, tối ưu hóa thiết kế, hoặc mở rộng thực nghiệm trong tương lai.]
+    \item \textbf{Hạn chế:} Mô hình chuỗi $ABCD$ hiện giả thiết đường truyền không tổn hao, chưa xét suy hao điện môi ($\tan\delta$), suy hao đồng, gián đoạn ngã ba chữ T và ảnh hưởng ký sinh của mạch phân cực một chiều (bias tee).
+    \item \textbf{Hướng phát triển:} Có thể bổ sung mạch ổn định hóa bằng điện trở cho dải tần thấp hơn ($2.4\text{ GHz}$, nơi $K < 1$), kiểm chứng điện từ trường toàn sóng (Momentum/HFSS) trên phiến RO4003C và mở rộng sang thiết kế khuếch đại nhiều tầng băng rộng.
 \end{itemize}

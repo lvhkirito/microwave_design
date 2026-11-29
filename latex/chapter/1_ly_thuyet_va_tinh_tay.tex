@@ -1,68 +1,399 @@
 \newpage
-\section{\texorpdfstring{PHÂN TÍCH LÝ THUYẾT VÀ\\ TÍNH TOÁN BAN ĐẦU}{PHÂN TÍCH LÝ THUYẾT VÀ TÍNH TOÁN BAN ĐẦU}}
+\section[PHÂN TÍCH LÝ THUYẾT VÀ TÍNH TOÁN BAN ĐẦU]{\texorpdfstring{PHÂN TÍCH LÝ THUYẾT VÀ\\ TÍNH TOÁN BAN ĐẦU}{PHÂN TÍCH LÝ THUYẾT VÀ TÍNH TOÁN BAN ĐẦU}}
 
 \subsection{Đặt vấn đề, mục tiêu và chỉ tiêu kỹ thuật}
-% Mô tả ngắn gọn bối cảnh bài toán, phạm vi đề tài và các chỉ tiêu thiết kế/mô hình cần đạt.
-[Trình bày tổng quan đề tài, dải tần công tác, môi trường/vật liệu hoặc đối tượng khảo sát và các chỉ tiêu kỹ thuật mục tiêu.]
+Trong thiết kế mạch khuếch đại vi ba sử dụng transistor ở dải tần GHz, sự tương tác sóng phản xạ giữa hai cửa của linh kiện với trở kháng nguồn ($\Gamma_S$) và trở kháng tải ($\Gamma_L$) ảnh hưởng trực tiếp đến độ ổn định, độ lợi công suất, hệ số nhiễu và mức độ phối hợp trở kháng~\cite{pozar2012,thanh1997kt}. Mục tiêu của đề tài là phân tích mạng hai cửa siêu cao tần bằng đồ thị dòng tín hiệu (SFG) theo quy tắc Mason và xây dựng công cụ tính toán -- thiết kế khuếch đại trên đồ thị Smith từ dữ liệu tham số tán xạ ($S$-parameters) và tham số nhiễu ($F_{\min}, \Gamma_{\text{opt}}, r_n$) của linh kiện thực tế.
+
+\textbf{Cơ sở lựa chọn transistor \texttt{ATF-34143} và tần số công tác $f_0 = 6.0\text{ GHz}$:}
+\begin{enumerate}
+    \item Dữ liệu đo thực tế do nhà sản xuất công bố cho transistor PHEMT \textbf{Agilent ATF-34143}~\cite{atf34143_ds} (chế độ phân cực $V_{DS}=3\text{ V},\ I_D=40\text{ mA}$, tệp \texttt{f341433b.s2p}) cung cấp đồng thời ma trận $[S]$ và khối tham số nhiễu ngay tại điểm đo $6.0\text{ GHz}$, loại trừ sai số nội suy khi thực hiện tính tay đối chứng.
+    \item Khảo sát đáp ứng toàn dải $0.5 - 18.0\text{ GHz}$ (Hình~\ref{fig:atf34143-raw-sf-kf}) cho thấy trên miền $0.5 - 5.0\text{ GHz}$ hệ số ổn định Rollett $K < 1$ (ổn định có điều kiện, không tồn tại phối hợp liên hợp đồng thời). Tần số $f_0 = 6.0\text{ GHz}$ là \textbf{điểm đo đầu tiên} linh kiện đạt \textbf{ổn định vô điều kiện} ($K = 1.0138 > 1,\ |\Delta| = 0.4283 < 1$), cho phép tổng hợp trực tiếp mạch phối hợp không tổn hao mà không cần bổ sung điện trở ổn định hóa.
+    \item Tại $6.0\text{ GHz}$, độ lợi đạt $G_{T,\max} = 13.03\text{ dB}$ (cao hơn đáng kể so với $9.88\text{ dB}$ ở $8.0\text{ GHz}$), đồng thời nằm tại giới hạn trên của máy phân tích mạng véc-tơ (VNA) phòng thí nghiệm ($0.1 - 6.0\text{ GHz}$).
+    \item Hệ số phẩm chất đơn hướng $U = 0.0994$ cho biên sai số $[-0.82\text{ dB}, +0.91\text{ dB}]$ (vượt $\pm 0.5\text{ dB}$), cho thấy cần sử dụng mô hình song hướng ($S_{12} \neq 0$) và quy tắc Mason thay vì xấp xỉ đơn hướng.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{images/atf34143_raw_sf_kf.png}
+    \caption{Đáp ứng tham số tán xạ $S(f)$ và hệ số ổn định Rollett $K(f)$ toàn dải của transistor ATF-34143 ($0.5 - 18.0\text{ GHz}$), minh họa điểm chuyển sang miền ổn định vô điều kiện tại $f_0 = 6.0\text{ GHz}$}
+    \label{fig:atf34143-raw-sf-kf}
+\end{figure}
 
 \begin{table}[H]
     \centering
-    \begin{tabularx}{\textwidth}{|C{0.08}|L{0.34}|C{0.24}|>{\raggedright\arraybackslash}X|}
+    \begin{tabularx}{\textwidth}{|C{0.07}|L{0.33}|C{0.25}|>{\raggedright\arraybackslash}X|}
         \hline
         \textbf{STT} & \textbf{Chỉ tiêu / Thông số} & \textbf{Giá trị mục tiêu} & \textbf{Ghi chú / Điều kiện biên} \\
         \hline
-        1 & [Thông số 1, vd: Tần số công tác $f_0$] & [Giá trị] & [Điều kiện] \\
+        1 & Tần số công tác $f_0$ & $6.0\text{ GHz}$ & Điểm $K > 1$ đầu tiên, biên VNA $6\text{ GHz}$ \\
         \hline
-        2 & [Thông số 2, vd: $S_{11}$, độ lợi, sai số] & [Giá trị] & [Điều kiện] \\
+        2 & Trở kháng chuẩn $Z_0$ & $50\ \Omega$ & Hệ thống đo và vi dải RO4003C \\
+        \hline
+        3 & Độ ổn định ($K, |\Delta|, \mu$) & $K > 1,\ |\Delta| < 1,\ \mu > 1$ & Ổn định vô điều kiện tại $6.0\text{ GHz}$ \\
+        \hline
+        4 & Độ lợi biến năng $G_T$ & $\ge 12.5\text{ dB}$ & Cực đại đạt $13.03\text{ dB}$ (liên hợp) \\
+        \hline
+        5 & Hệ số nhiễu $F$ & $\le 3.0\text{ dB}$ (LNA $\le 1.5\text{ dB}$) & $F_{\min} = 0.72\text{ dB}$ tại $6.0\text{ GHz}$ \\
+        \hline
+        6 & Tỷ số sóng đứng $\text{VSWR}_{\text{in/out}}$ & $\le 1.5$ ($\text{RL} \ge 14\text{ dB}$) & $\text{VSWR} = 1.00$ khi phối hợp liên hợp \\
         \hline
     \end{tabularx}
-    \caption{Bảng tóm tắt chỉ tiêu kỹ thuật mục tiêu của đề tài}
+    \caption{Bảng tóm tắt chỉ tiêu kỹ thuật mục tiêu của bộ khuếch đại tại $6.0\text{ GHz}$}
     \label{tab:chi-tieu-muc-tieu}
 \end{table}
 
 \subsection{Nội dung lý thuyết trọng tâm}
-% Bổ sung đầy đủ các mô hình vật lý, phương trình nền tảng và công thức thiết kế cốt lõi của đề tài.
-[Trình bày các khái niệm, mô hình mạch/trường và hệ phương trình trọng tâm áp dụng trong bài toán, có trích dẫn tài liệu tham khảo (ví dụ: \cite{pozar2012,thanh1997kt}).]
+Phần lý thuyết được hệ thống hóa theo cấu trúc suy luận từ đồ thị dòng tín hiệu (SFG) và quy tắc độ lợi Mason~\cite{mason1953,pozar2012} để chứng minh các đại lượng đặc trưng của mạng hai cửa, làm nền tảng cho phân tích ổn định, các họ vòng tròn thiết kế trên đồ thị Smith và tổng hợp mạch phối hợp trở kháng~\cite{pozar2012,thanh1997kt,gonzalez1997}.
 
+\subsubsection{Đồ thị dòng tín hiệu (SFG) và chứng minh tham số mạng hai cửa bằng Quy tắc Mason}
+Xét một mạng hai cửa (transistor) có ma trận tán xạ $\mathbf{S} = \bigl[\begin{smallmatrix} S_{11} & S_{12} \\ S_{21} & S_{22} \end{smallmatrix}\bigr]$ nối với nguồn có sóng kích thích $b_S$, hệ số phản xạ $\Gamma_S$ và tải có hệ số phản xạ $\Gamma_L$. Hệ phương trình quan hệ giữa các sóng tới ($a_1, a_2$) và sóng phản xạ ($b_1, b_2$) gồm:
 \begin{equation}
-    \text{[Công thức trọng tâm 1]}
-    \label{eq:ly-thuyet-1}
+    b_1 = S_{11}a_1 + S_{12}a_2, \quad
+    b_2 = S_{21}a_1 + S_{22}a_2, \quad
+    a_1 = b_S + \Gamma_S b_1, \quad
+    a_2 = \Gamma_L b_2.
+    \label{eq:sfg-equations}
+\end{equation}
+Từ hệ~\eqref{eq:sfg-equations}, đồ thị dòng tín hiệu gồm 5 nút sóng ($b_S, a_1, b_1, a_2, b_2$) được biểu diễn như Hình~\ref{fig:sfg-two-port}.
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        sfgnode/.style={circle, draw=black!85, fill=blue!6, thick, minimum size=0.85cm, inner sep=1pt, font=\small},
+        branch/.style={-{Stealth[length=2.4mm]}, thick, draw=black!85},
+        font=\small
+    ]
+        \node[sfgnode] (bs) {$b_S$};
+        \node[sfgnode, right=2.0cm of bs] (a1) {$a_1$};
+        \node[sfgnode, right=3.4cm of a1] (a2) {$a_2$};
+        \node[sfgnode, below=2.2cm of a1] (b1) {$b_1$};
+        \node[sfgnode, below=2.2cm of a2] (b2) {$b_2$};
+
+        % Nhánh nguồn -> a1
+        \draw[branch] (bs) -- node[above]{$1$} (a1);
+
+        % Hai cặp nhánh thẳng đứng S11/Gamma_S và S22/Gamma_L
+        \draw[branch] (a1) to[bend left=22] node[right, pos=0.5]{$S_{11}$} (b1);
+        \draw[branch] (b1) to[bend left=22] node[left, pos=0.5]{$\Gamma_S$} (a1);
+
+        \draw[branch] (b2) to[bend left=22] node[left, pos=0.5]{$\Gamma_L$} (a2);
+        \draw[branch] (a2) to[bend left=22] node[right, pos=0.5]{$S_{22}$} (b2);
+
+        % Nhánh truyền thẳng và hồi tiếp chéo (đặt nhãn tách khỏi giao điểm)
+        \draw[branch] (a1) -- node[above right, pos=0.22]{$S_{21}$} (b2);
+        \draw[branch] (a2) -- node[above left, pos=0.22]{$S_{12}$} (b1);
+    \end{tikzpicture}
+    \caption{Đồ thị dòng tín hiệu (SFG) của mạng hai cửa nối nguồn và tải}
+    \label{fig:sfg-two-port}
+\end{figure}
+
+Theo quy tắc độ lợi Mason~\cite{mason1953,pozar2012}, hàm truyền đạt giữa một nút nguồn và một nút đích bất kỳ trên SFG được tính bởi:
+\begin{equation}
+    T = \frac{\sum_{k} P_k \Delta_k}{\Delta},
+    \label{eq:mason-rule}
+\end{equation}
+trong đó $P_k$ là tích độ lợi của đường tiến thứ $k$, $\Delta$ là định thức của toàn đồ thị, và $\Delta_k$ là định thức của đồ thị con thu được sau khi loại bỏ các vòng lặp có ít nhất một nút chung với đường tiến $P_k$:
+\begin{equation}
+    \Delta = 1 - \sum_{i} L_1^{(i)} + \sum_{i,j} L_2^{(i,j)} - \sum L_3 + \cdots
+    \label{eq:mason-det}
 \end{equation}
 
+\textbf{Bước 1 -- Xác định các vòng lặp và định thức $\Delta$ của Hình~\ref{fig:sfg-two-port}:}
+\begin{itemize}
+    \item \emph{Các vòng lặp bậc 1 (vòng kín đơn):}
+    $L_1^{(1)} = S_{11}\Gamma_S$ (giữa $a_1, b_1$); \quad
+    $L_1^{(2)} = S_{22}\Gamma_L$ (giữa $a_2, b_2$); \quad
+    $L_1^{(3)} = S_{21}\Gamma_L S_{12}\Gamma_S$ (vòng lớn qua $a_1 \to b_2 \to a_2 \to b_1 \to a_1$).
+    \item \emph{Các cặp vòng bậc 2 (không chạm nhau):} chỉ có cặp $L_1^{(1)}$ và $L_1^{(2)}$ không có nút chung nên $L_2^{(1,2)} = S_{11}S_{22}\Gamma_S\Gamma_L$. Không tồn tại bộ 3 vòng không chạm nhau.
+\end{itemize}
+Thay vào~\eqref{eq:mason-det}, định thức toàn đồ thị là:
 \begin{equation}
-    \text{[Công thức trọng tâm 2]}
-    \label{eq:ly-thuyet-2}
+    \begin{aligned}
+        \Delta &= 1 - \left(S_{11}\Gamma_S + S_{22}\Gamma_L + S_{12}S_{21}\Gamma_S\Gamma_L\right) + S_{11}S_{22}\Gamma_S\Gamma_L \\
+               &= (1 - S_{11}\Gamma_S)(1 - S_{22}\Gamma_L) - S_{12}S_{21}\Gamma_S\Gamma_L.
+    \end{aligned}
+    \label{eq:sfg-delta}
 \end{equation}
 
-% Ví dụ chèn sơ đồ nguyên lý / mô hình toán học:
-% \begin{figure}[H]
-%     \centering
-%     \includegraphics[width=0.75\textwidth]{images/ten_hinh.png}
-%     \caption{[Mô tả sơ đồ mô hình lý thuyết]}
-%     \label{fig:mo-hinh-ly-thuyet}
-% \end{figure}
+\textbf{Bước 2 -- Suy xuất hệ số phản xạ nhìn vào $\Gamma_{\text{in}}$ và nhìn ra $\Gamma_{\text{out}}$:}
+Để tính $\Gamma_{\text{in}} = b_1 / a_1$, đặt $b_S = 0$ và ngắt nhánh phản xạ nguồn ($\Gamma_S = 0$) để $a_1$ đóng vai trò nút kích thích độc lập. Khi đó đồ thị con chỉ còn một vòng lặp $L_1^{(2)} = S_{22}\Gamma_L$, nên $\Delta_{\text{in}} = 1 - S_{22}\Gamma_L$. Từ $a_1$ đến $b_1$ có hai đường tiến:
+\begin{itemize}
+    \item $P_1 = S_{11}$ (không chạm vòng $S_{22}\Gamma_L$) $\implies \Delta_1 = 1 - S_{22}\Gamma_L$.
+    \item $P_2 = S_{21}\Gamma_L S_{12}$ (chạm nút $a_2, b_2$ của vòng $S_{22}\Gamma_L$) $\implies \Delta_2 = 1$.
+\end{itemize}
+Áp dụng~\eqref{eq:mason-rule}, ta chứng minh được:
+\begin{equation}
+    \Gamma_{\text{in}} = \frac{S_{11}(1 - S_{22}\Gamma_L) + S_{12}S_{21}\Gamma_L}{1 - S_{22}\Gamma_L}
+    = S_{11} + \frac{S_{12}S_{21}\Gamma_L}{1 - S_{22}\Gamma_L}.
+    \label{eq:gamma-in}
+\end{equation}
+Hoàn toàn tương tự theo tính đối xứng hai cửa (ngắt tải $\Gamma_L = 0$, kích thích tại $a_2$), ta thu được hệ số phản xạ nhìn ra cửa 2:
+\begin{equation}
+    \Gamma_{\text{out}} = \frac{b_2}{a_2}\bigg|_{\Gamma_L=0} = S_{22} + \frac{S_{12}S_{21}\Gamma_S}{1 - S_{11}\Gamma_S}.
+    \label{eq:gamma-out}
+\end{equation}
 
-\subsection{Phân tích và tính toán tay ban đầu}
-% Trình bày từng bước tính tay cho ít nhất một cấu hình/trường hợp chuẩn để làm cơ sở thiết kế và đối chiếu ở Chương 3.
-\subsubsection{Các bước tính toán giải tích}
+\textbf{Bước 3 -- Suy xuất các tỉ số truyền sóng từ nguồn $b_S$:}
+\begin{itemize}
+    \item \emph{Tỉ số $b_2 / b_S$:} Chỉ có một đường tiến $P_1 = 1 \cdot S_{21} = S_{21}$ đi qua $b_S \to a_1 \to b_2$, chạm cả ba vòng lặp nên $\Delta_1 = 1$. Do đó:
+    \begin{equation}
+        \frac{b_2}{b_S} = \frac{S_{21}}{\Delta} = \frac{S_{21}}{(1 - S_{11}\Gamma_S)(1 - S_{22}\Gamma_L) - S_{12}S_{21}\Gamma_S\Gamma_L}.
+        \label{eq:b2-bs}
+    \end{equation}
+    \item \emph{Tỉ số $a_1 / b_S$:} Đường tiến duy nhất $P_1 = 1$ ($b_S \to a_1$) không chạm vòng $L_1^{(2)} = S_{22}\Gamma_L$, nên $\Delta_1 = 1 - S_{22}\Gamma_L$. Suy ra:
+    \begin{equation}
+        \frac{a_1}{b_S} = \frac{1 - S_{22}\Gamma_L}{\Delta}
+        = \frac{1 - S_{22}\Gamma_L}{(1 - S_{11}\Gamma_S)(1 - S_{22}\Gamma_L) - S_{12}S_{21}\Gamma_S\Gamma_L}
+        = \frac{1}{1 - \Gamma_{\text{in}}\Gamma_S}.
+        \label{eq:a1-bs}
+    \end{equation}
+\end{itemize}
+Về mặt vật lý, $\Delta$ đóng vai trò mẫu số cộng hưởng đa phản xạ giữa hai cửa; khi $\Delta \to 0$ (tức $1 - \Gamma_{\text{in}}\Gamma_S = 0$), mạch rơi vào trạng thái tự kích dao động.
+
+\subsubsection{Chứng minh các định nghĩa độ lợi công suất mạng hai cửa}
+Theo quy ước sóng công suất chuẩn hóa trong~\cite{pozar2012} (Mục 12.1), công suất thực đưa vào cửa 1 ($P_{\text{in}}$) và công suất thực truyền tới tải ($P_L$) là hiệu công suất sóng tới và sóng phản xạ:
+\begin{equation}
+    P_{\text{in}} = \frac{1}{2}|a_1|^2\left(1 - |\Gamma_{\text{in}}|^2\right), \qquad
+    P_L = \frac{1}{2}|b_2|^2\left(1 - |\Gamma_L|^2\right).
+    \label{eq:pin-pl}
+\end{equation}
+Thay~\eqref{eq:a1-bs} vào $P_{\text{in}}$, công suất vào phụ thuộc vào $\Gamma_{\text{in}}$ là $P_{\text{in}} = \frac{|b_S|^2}{2}\frac{1 - |\Gamma_{\text{in}}|^2}{|1 - \Gamma_{\text{in}}\Gamma_S|^2}$. Công suất khả dụng cực đại từ nguồn ($P_{\text{av,src}}$) đạt được khi phối hợp liên hợp $\Gamma_{\text{in}} = \Gamma_S^*$:
+\begin{equation}
+    P_{\text{av,src}} = P_{\text{in}}\big|_{\Gamma_{\text{in}}=\Gamma_S^*}
+    = \frac{|b_S|^2}{2}\frac{1 - |\Gamma_S|^2}{(1 - |\Gamma_S|^2)^2}
+    = \frac{|b_S|^2}{2(1 - |\Gamma_S|^2)}.
+    \label{eq:pav-src}
+\end{equation}
+Tương tự tại cửa ra, khi nối tải phối hợp liên hợp $\Gamma_L = \Gamma_{\text{out}}^*$, công suất khả dụng đầu ra là:
+\begin{equation}
+    P_{\text{av,out}} = P_L\big|_{\Gamma_L=\Gamma_{\text{out}}^*}
+    = \frac{|b_S|^2}{2}\frac{|S_{21}|^2}{|1 - S_{11}\Gamma_S|^2\left(1 - |\Gamma_{\text{out}}|^2\right)}.
+    \label{eq:pav-out}
+\end{equation}
+
+Từ các biểu thức~\eqref{eq:b2-bs}--\eqref{eq:pav-out}, ba định nghĩa độ lợi công suất cơ bản của mạng hai cửa được chứng minh trực tiếp như sau~\cite{pozar2012}:
 \begin{enumerate}
-    \item \textbf{Bước 1 -- [Xác định thông số đầu vào]:} [Thay số và diễn giải công thức.]
-    \item \textbf{Bước 2 -- [Tính toán tham số trung gian]:} [Trình bày phép tính tay chi tiết.]
-    \item \textbf{Bước 3 -- [Tổng hợp thông số thiết kế / kết quả dự kiến]:} [Kết luận giá trị tính tay.]
+    \item \textbf{Độ lợi biến năng ($G_T$ -- Transducer Power Gain):} Tỉ số giữa công suất tải và công suất khả dụng của nguồn (dùng~\eqref{eq:b2-bs}, \eqref{eq:pin-pl} và \eqref{eq:pav-src}):
+    \begin{equation}
+        G_T = \frac{P_L}{P_{\text{av,src}}}
+        = \frac{(1 - |\Gamma_S|^2)|S_{21}|^2(1 - |\Gamma_L|^2)}{\left|(1 - S_{11}\Gamma_S)(1 - S_{22}\Gamma_L) - S_{12}S_{21}\Gamma_S\Gamma_L\right|^2}.
+        \label{eq:gt}
+    \end{equation}
+    \item \textbf{Độ lợi công suất vận hành ($G$ hoặc $G_P$ -- Operating Power Gain):} Không phụ thuộc $\Gamma_S$; thay $\frac{b_2}{a_1} = \frac{S_{21}}{1 - S_{22}\Gamma_L}$ vào $P_L / P_{\text{in}}$:
+    \begin{equation}
+        G = \frac{P_L}{P_{\text{in}}}
+        = \frac{1}{1 - |\Gamma_{\text{in}}|^2}|S_{21}|^2\frac{1 - |\Gamma_L|^2}{|1 - S_{22}\Gamma_L|^2}.
+        \label{eq:gp}
+    \end{equation}
+    \item \textbf{Độ lợi khả dụng ($G_A$ -- Available Power Gain):} Không phụ thuộc $\Gamma_L$; lấy tỉ số $P_{\text{av,out}} / P_{\text{av,src}}$:
+    \begin{equation}
+        G_A = \frac{P_{\text{av,out}}}{P_{\text{av,src}}}
+        = \frac{1 - |\Gamma_S|^2}{|1 - S_{11}\Gamma_S|^2}|S_{21}|^2\frac{1}{1 - |\Gamma_{\text{out}}|^2}.
+        \label{eq:ga}
+    \end{equation}
+    \item \textbf{Trường hợp đơn hướng ($S_{12} = 0$) và Hệ số phẩm chất $U$:} Khi bỏ qua hồi tiếp ngược ($S_{12}=0$), biểu thức~\eqref{eq:gt} tách thành ba nhân tử độc lập $G_{TU} = G_S \cdot G_0 \cdot G_L$ với $G_S = \frac{1 - |\Gamma_S|^2}{|1 - S_{11}\Gamma_S|^2}$, $G_0 = |S_{21}|^2$, $G_L = \frac{1 - |\Gamma_L|^2}{|1 - S_{22}\Gamma_L|^2}$. Sai số khi dùng xấp xỉ đơn hướng được đánh giá qua hệ số phẩm chất $U$:
+    \begin{equation}
+        U = \frac{|S_{11}||S_{12}||S_{21}||S_{22}|}{(1 - |S_{11}|^2)(1 - |S_{22}|^2)}, \qquad
+        \frac{1}{(1 + U)^2} \le \frac{G_T}{G_{TU}} \le \frac{1}{(1 - U)^2}.
+        \label{eq:unilateral-u}
+    \end{equation}
+    Khi cận sai lệch theo dB nhỏ (thường $< 0.5\text{ dB}$), thiết kế đơn hướng cho độ chính xác chấp nhận được; ngược lại nên dùng mô hình song hướng để tránh sai lệch độ lợi.
 \end{enumerate}
 
-\subsubsection{Tổng hợp kết quả tính tay làm mốc đối chiếu}
+\subsubsection{\texorpdfstring{Phân tích ổn định ($K-\Delta, \mu$) và Vòng tròn ổn định}{Phân tích ổn định (K-Delta, mu) và Vòng tròn ổn định}}
+Để mạch khuếch đại không tự dao động với bất kỳ nguồn và tải thụ động nào ($|\Gamma_S| \le 1, |\Gamma_L| \le 1$), phần thực trở kháng nhìn vào hai cửa phải luôn dương, tức $|\Gamma_{\text{in}}| < 1$ và $|\Gamma_{\text{out}}| < 1$. Đường biên bất ổn định $|\Gamma_{\text{in}}| = 1$ (trên mặt phẳng $\Gamma_L$) và $|\Gamma_{\text{out}}| = 1$ (trên mặt phẳng $\Gamma_S$) tạo thành các vòng tròn ổn định~\cite{pozar2012,gonzalez1997} với định thức $\Delta = S_{11}S_{22} - S_{12}S_{21}$:
+\begin{equation}
+    \begin{aligned}
+        C_L &= \frac{(S_{22} - \Delta S_{11}^*)^*}{|S_{22}|^2 - |\Delta|^2}, &
+        R_L &= \left|\frac{S_{12}S_{21}}{|S_{22}|^2 - |\Delta|^2}\right|, \\
+        C_S &= \frac{(S_{11} - \Delta S_{22}^*)^*}{|S_{11}|^2 - |\Delta|^2}, &
+        R_S &= \left|\frac{S_{12}S_{21}}{|S_{11}|^2 - |\Delta|^2}\right|.
+    \end{aligned}
+    \label{eq:stability-circles}
+\end{equation}
+\emph{Quy tắc xác định miền ổn định:} Khi nối tải chuẩn $50\ \Omega$ ($\Gamma_L = 0 \implies \Gamma_{\text{in}} = S_{11}$), nếu $|S_{11}| < 1$ thì gốc $\Gamma_L = 0$ nằm trong miền ổn định; tương tự trên mặt phẳng $\Gamma_S$, nếu $|S_{22}| < 1$ thì gốc $\Gamma_S = 0$ thuộc miền ổn định.
+
+Mạch \textbf{ổn định vô điều kiện} (toàn bộ đĩa Smith $|\Gamma_S| \le 1, |\Gamma_L| \le 1$ đều an toàn) khi và chỉ khi thỏa đồng thời tiêu chuẩn Rollett ($K-\Delta$) hoặc tiêu chuẩn đơn tham số Edwards--Sinsky ($\mu$)~\cite{edwards1992,pozar2012}:
+\begin{equation}
+    \begin{gathered}
+        K = \frac{1 - |S_{11}|^2 - |S_{22}|^2 + |\Delta|^2}{2|S_{12}S_{21}|} > 1 \quad \text{và} \quad |\Delta| < 1 \\
+        \Longleftrightarrow \quad \mu = \frac{1 - |S_{11}|^2}{|S_{22} - \Delta S_{11}^*| + |S_{12}S_{21}|} > 1.
+    \end{gathered}
+    \label{eq:stability-k-mu}
+\end{equation}
+Khi $K < 1$, linh kiện ổn định có điều kiện; các điểm $(\Gamma_S, \Gamma_L)$ được chọn cần nằm trong miền ổn định và giữ khoảng cách an toàn với biên vòng tròn $(C_S, R_S)$, $(C_L, R_L)$.
+
+\subsubsection{\texorpdfstring{Họ vòng tròn thiết kế trên đồ thị Smith ($G, F, \text{VSWR}$) và bài toán đánh đổi}{Họ vòng tròn thiết kế trên đồ thị Smith (G, F, VSWR) và bài toán đánh đổi}}
+Trong thực tế thiết kế, khó đạt đồng thời độ lợi cực đại, hệ số nhiễu cực tiểu và hệ số phản xạ thấp; do đó ta chồng các họ vòng tròn đẳng trị trên mặt phẳng $\Gamma_S$ và $\Gamma_L$ để chọn điểm làm việc phù hợp:
+
+\begin{enumerate}
+    \item \textbf{Vòng tròn đẳng độ lợi (Constant Gain Circles):}
+    \begin{itemize}
+        \item \emph{Đơn hướng ($S_{12}=0$):} Đặt $g_i = G_i(1 - |S_{ii}|^2) \in (0, 1]$ với $i \in \{1, 2\}$ (tương ứng $\Gamma_S, \Gamma_L$):
+        \begin{equation}
+            C_{g,i} = \frac{g_i S_{ii}^*}{1 - (1 - g_i)|S_{ii}|^2}, \qquad
+            R_{g,i} = \frac{\sqrt{1 - g_i}(1 - |S_{ii}|^2)}{1 - (1 - g_i)|S_{ii}|^2}.
+            \label{eq:unilateral-circles}
+        \end{equation}
+        \item \emph{Song hướng ($S_{12} \neq 0$)~\cite{gonzalez1997}:} Với độ lợi vận hành $g_p = G_p / |S_{21}|^2$ trên mặt phẳng $\Gamma_L$ (và tương tự $g_a = G_a / |S_{21}|^2$ trên mặt phẳng $\Gamma_S$ bằng cách đổi vai trò $S_{11} \leftrightarrow S_{22}$):
+        \begin{equation}
+            \begin{aligned}
+                C_p &= \frac{g_p (S_{22} - \Delta S_{11}^*)^*}{1 + g_p(|S_{22}|^2 - |\Delta|^2)}, \\
+                R_p &= \frac{\sqrt{1 - 2K g_p |S_{12}S_{21}| + g_p^2 |S_{12}S_{21}|^2}}{\left|1 + g_p(|S_{22}|^2 - |\Delta|^2)\right|}.
+            \end{aligned}
+            \label{eq:bilateral-circles}
+        \end{equation}
+    \end{itemize}
+
+    \item \textbf{Vòng tròn đẳng hệ số nhiễu (Constant Noise Figure Circles):} Hệ số nhiễu tuyến tính $F$ phụ thuộc vào $\Gamma_S$ thông qua $F_{\min}$, $\Gamma_{\text{opt}}$ và điện trở nhiễu chuẩn hóa $r_n = R_n / Z_0$:
+    \begin{equation}
+        F = F_{\min} + \frac{4 r_n |\Gamma_S - \Gamma_{\text{opt}}|^2}{(1 - |\Gamma_S|^2)|1 + \Gamma_{\text{opt}}|^2}
+        \implies N = \frac{F - F_{\min}}{4 r_n}|1 + \Gamma_{\text{opt}}|^2.
+        \label{eq:noise-figure}
+    \end{equation}
+    Quỹ đạo các điểm $\Gamma_S$ cho cùng giá trị $F$ là vòng tròn có tâm $C_F$ và bán kính $R_F$:
+    \begin{equation}
+        C_F = \frac{\Gamma_{\text{opt}}}{1 + N}, \qquad
+        R_F = \frac{\sqrt{N^2 + N(1 - |\Gamma_{\text{opt}}|^2)}}{1 + N}.
+        \label{eq:noise-circles}
+    \end{equation}
+
+    \item \textbf{Vòng tròn đẳng $\text{VSWR}$ (Constant VSWR Circles) và vai trò thực tế~\cite{gonzalez1997}:}
+    Khi chọn $\Gamma_S$ theo vòng tròn nhiễu (khác $\Gamma_{\text{in}}^*$), cửa vào bị mất phối hợp với hệ số phản xạ điện áp hiệu dụng $|\Gamma_a|$; tương tự ở cửa ra là $|\Gamma_b|$:
+    \begin{equation}
+        \begin{aligned}
+            |\Gamma_a| &= \left|\frac{\Gamma_{\text{in}} - \Gamma_S^*}{1 - \Gamma_{\text{in}}\Gamma_S}\right|, \qquad \text{VSWR}_{\text{in}} = \frac{1 + |\Gamma_a|}{1 - |\Gamma_a|}, \\
+            |\Gamma_b| &= \left|\frac{\Gamma_{\text{out}} - \Gamma_L^*}{1 - \Gamma_{\text{out}}\Gamma_L}\right|, \qquad \text{VSWR}_{\text{out}} = \frac{1 + |\Gamma_b|}{1 - |\Gamma_b|}.
+        \end{aligned}
+        \label{eq:vswr-def}
+    \end{equation}
+    Đặt $V = \bigl(\tfrac{\text{VSWR} - 1}{\text{VSWR} + 1}\bigr)^2$. Với $\Gamma_{\text{ref}} = \Gamma_{\text{in}}$ (trên mặt phẳng $\Gamma_S$ khi cố định $\Gamma_L$) hoặc $\Gamma_{\text{ref}} = \Gamma_{\text{out}}$ (trên mặt phẳng $\Gamma_L$ khi cố định $\Gamma_S$), quỹ đạo đẳng $\text{VSWR}$ là vòng tròn:
+    \begin{equation}
+        C_V = \frac{(1 - V)\Gamma_{\text{ref}}^*}{1 - V|\Gamma_{\text{ref}}|^2}, \qquad
+        R_V = \frac{\sqrt{V}(1 - |\Gamma_{\text{ref}}|^2)}{\left|1 - V|\Gamma_{\text{ref}}|^2\right|}.
+        \label{eq:vswr-circles}
+    \end{equation}
+    \emph{Ý nghĩa vật lý trong thiết kế:} Khác với bài tập lý thuyết chỉ lấy giao điểm vòng tròn $G$ và $F$, trong thực tế ta thường giới hạn điểm $(\Gamma_S, \Gamma_L)$ nằm bên trong vòng tròn $\text{VSWR}$ cho phép nhằm giảm sóng phản xạ về tầng trước và hạn chế suy giảm công suất truyền sang tầng sau.
+\end{enumerate}
+
+\subsubsection{Phối hợp liên hợp đồng thời và Tổng hợp mạch phối hợp}
+Khi mạch ổn định vô điều kiện ($K > 1, |\Delta| < 1$), độ lợi biến năng đạt cực đại $G_{T,\max} = (|S_{21}|/|S_{12}|)(K - \sqrt{K^2 - 1})$ khi phối hợp liên hợp đồng thời tại cả hai cửa ($\Gamma_S = \Gamma_{\text{in}}^*$ và $\Gamma_L = \Gamma_{\text{out}}^*$), với nghiệm giải tích~\cite{pozar2012}:
+\begin{equation}
+    \Gamma_{MS} = \frac{B_1 - \text{sgn}(B_1)\sqrt{B_1^2 - 4|C_1|^2}}{2C_1}, \qquad
+    \Gamma_{ML} = \frac{B_2 - \text{sgn}(B_2)\sqrt{B_2^2 - 4|C_2|^2}}{2C_2},
+    \label{eq:conj-match}
+\end{equation}
+trong đó $B_1 = 1 + |S_{11}|^2 - |S_{22}|^2 - |\Delta|^2$, $C_1 = S_{11} - \Delta S_{22}^*$, $B_2 = 1 + |S_{22}|^2 - |S_{11}|^2 - |\Delta|^2$, và $C_2 = S_{22} - \Delta S_{11}^*$.
+
+Sau khi chốt cặp hệ số phản xạ $(\Gamma_S, \Gamma_L)$ tối ưu, mạch phối hợp ngõ vào biến đổi $Z_0 = 50\ \Omega$ sang trở kháng nguồn yêu cầu $Z_S = Z_0\,(1 + \Gamma_S)/(1 - \Gamma_S)$ (và tương tự $Z_L$ ở ngõ ra) thông qua cấu trúc \textbf{dây chêm đơn} (đoạn đường truyền $d/\lambda$ kết hợp dây chêm song song hở/ngắn mạch $l/\lambda$) hoặc mạng \textbf{L-section} phần tử tập trung ($L, C$) theo trình tự trong~\cite{pozar2012} (Chương 5). Để hiện thực hóa các đoạn dây chêm trên mạch in cao tần (đế điện môi có hằng số điện môi $\varepsilon_r$ và bề dày $h$), bề rộng đường dẫn $W_{50\Omega}$ cùng hằng số điện môi hiệu dụng $\varepsilon_{\text{eff}}$ được tổng hợp bằng mô hình giải tích Hammerstad--Jensen~\cite{hammerstad1980}, từ đó quy đổi chiều dài điện sang chiều dài vật lý qua bước sóng dẫn:
+\begin{equation}
+    \lambda_g = \frac{c_0}{f_0 \sqrt{\varepsilon_{\text{eff}}}}, \qquad
+    \ell_{\text{vật lý}} = \left(\frac{\ell}{\lambda}\right) \cdot \lambda_g.
+    \label{eq:microstrip-lambda}
+\end{equation}
+
+\subsection{Phân tích và tính toán tay ban đầu}
+Quy trình tính toán tay bên dưới áp dụng trực tiếp cho dữ liệu đo của transistor thực tế \textbf{Agilent ATF-34143}~\cite{atf34143_ds} tại $f_0 = 6.0\text{ GHz}$ theo trình tự lập luận chuẩn của giáo trình Pozar (Chương 12)~\cite{pozar2012}.
+
+\subsubsection{Thông số linh kiện thực tế và điều kiện làm việc}
 \begin{table}[H]
     \centering
-    \begin{tabularx}{\textwidth}{|L{0.35}|C{0.25}|>{\raggedright\arraybackslash}X|}
+    \begin{tabularx}{\textwidth}{|L{0.28}|C{0.32}|>{\raggedright\arraybackslash}X|}
         \hline
-        \textbf{Đại lượng} & \textbf{Giá trị tính tay} & \textbf{Công thức / Tài liệu áp dụng} \\
+        \textbf{Thông số} & \textbf{Giá trị tại $6.0\text{ GHz}$} & \textbf{Điều kiện / Nguồn datasheet} \\
         \hline
-        [Đại lượng 1] & [Giá trị] & Phương trình \eqref{eq:ly-thuyet-1} \\
+        Tên linh kiện & Agilent ATF-34143 (PHEMT) & Datasheet nhà sản xuất~\cite{atf34143_ds} (\texttt{f341433b.s2p}) \\
         \hline
-        [Đại lượng 2] & [Giá trị] & Phương trình \eqref{eq:ly-thuyet-2} \\
+        Tần số công tác $f_0$ & $6.0\text{ GHz}$ & Phân cực $V_{DS} = 3\text{ V},\ I_D = 40\text{ mA}$ \\
+        \hline
+        $S_{11},\ S_{21}$ & \shortstack{$0.650\angle 111.0^\circ$\\ $2.867\angle -5.0^\circ$} & Định dạng MA, hệ chuẩn $Z_0 = 50\ \Omega$ \\
+        \hline
+        $S_{12},\ S_{22}$ & \shortstack{$0.121\angle -28.0^\circ$\\ $0.240\angle 105.0^\circ$} & Định dạng MA, hệ chuẩn $Z_0 = 50\ \Omega$ \\
+        \hline
+        Tham số nhiễu & \shortstack{$F_{\min} = 0.72\text{ dB},\ r_n = 0.06$\\ $\Gamma_{\text{opt}} = 0.39\angle -142.0^\circ$} & Dữ liệu nhiễu đo tại $6.0\text{ GHz}$ \\
         \hline
     \end{tabularx}
-    \caption{Kết quả tính toán tay ban đầu}
+    \caption{Thông số đầu vào của transistor thực tế ATF-34143 tại $f_0 = 6.0\text{ GHz}$}
+    \label{tab:thong-so-linh-kien-thuc-te}
+\end{table}
+
+\subsubsection{Trình tự lập luận và tính tay từng bước}
+\begin{enumerate}
+    \item \textbf{Bước 1 -- Khảo sát độ ổn định (Pozar Mục 12.2):}
+    Tính định thức ma trận tán xạ:
+    \[\begin{aligned}
+        \Delta &= S_{11}S_{22} - S_{12}S_{21} \\
+               &= (0.650\angle 111^\circ)(0.240\angle 105^\circ) - (0.121\angle -28^\circ)(2.867\angle -5^\circ)
+               = 0.4283\angle 166.88^\circ.
+    \end{aligned}\]
+    Áp dụng~\eqref{eq:stability-k-mu}, tính các hệ số ổn định Rollett $K$ và Edwards--Sinsky $\mu$:
+    \[\begin{gathered}
+        K = \frac{1 - 0.650^2 - 0.240^2 + 0.4283^2}{2 \times 0.121 \times 2.867} = 1.0138 > 1, \\
+        |\Delta| = 0.4283 < 1, \qquad \mu = 1.0217 > 1.
+    \end{gathered}\]
+    \emph{Kết luận:} Tại $6.0\text{ GHz}$, ATF-34143 \textbf{ổn định vô điều kiện}; mọi tải và nguồn thụ động trên đĩa Smith đều an toàn, có thể phối hợp liên hợp đồng thời.
+
+    \item \textbf{Bước 2 -- Đánh giá khả năng xấp xỉ đơn hướng:}
+    Từ~\eqref{eq:unilateral-u}, tính hệ số phẩm chất $U$:
+    \[\begin{gathered}
+        U = \frac{0.650 \times 0.121 \times 2.867 \times 0.240}{(1 - 0.650^2)(1 - 0.240^2)} = 0.0994, \\
+        \frac{G_T}{G_{TU}} \in \left[\frac{1}{1.0994^2},\ \frac{1}{0.9006^2}\right] \equiv [-0.82\text{ dB},\ +0.91\text{ dB}].
+    \end{gathered}\]
+    Vì biên sai lệch vượt $\pm 0.5\text{ dB}$, ta giữ nguyên $S_{12} \neq 0$ (mô hình song hướng) khi thiết kế.
+
+    \item \textbf{Bước 3 -- Tính nghiệm phối hợp liên hợp đồng thời ($\Gamma_{MS}, \Gamma_{ML}$):}
+    Áp dụng~\eqref{eq:conj-match} với các đại lượng trung gian:
+    \[
+        B_1 = 1 + |S_{11}|^2 - |S_{22}|^2 - |\Delta|^2 = 1.1814, \qquad
+        C_1 = S_{11} - \Delta S_{22}^* = 0.5879\angle 118.60^\circ,
+    \]
+    \[
+        B_2 = 1 + |S_{22}|^2 - |S_{11}|^2 - |\Delta|^2 = 0.4516, \qquad
+        C_2 = S_{22} - \Delta S_{11}^* = 0.2183\angle 179.65^\circ.
+    \]
+    Vì $B_1 > 0$ và $B_2 > 0$, chọn dấu trừ trong nghiệm bậc hai để bảo đảm $|\Gamma| < 1$:
+    \[
+        \Gamma_S = \Gamma_{MS} = 0.9065\angle -118.60^\circ, \qquad
+        \Gamma_L = \Gamma_{ML} = 0.7698\angle -179.65^\circ.
+    \]
+    \emph{Ghi chú phương án thiết kế khuếch đại nhiễu thấp (LNA):} Nếu ưu tiên giảm hệ số nhiễu xuống $F \le 1.50\text{ dB}$ thay vì lấy độ lợi cực đại, áp dụng họ vòng tròn~\eqref{eq:noise-circles}--\eqref{eq:vswr-circles} để dịch nguồn về $\Gamma_S = 0.7843\angle -120.0^\circ$ và $\Gamma_L = 0.5808\angle -173.5^\circ$ (thu được $G_T = 12.76\text{ dB}$, $F = 1.50\text{ dB}$, $\text{VSWR}_{\text{in}} = 1.323$, $\text{VSWR}_{\text{out}} = 1.000$). Sự đánh đổi giữa hai phương án này sẽ được phân tích định lượng tại Mục~3.3.3.
+
+    \item \textbf{Bước 4 -- Kiểm chứng ngược các chỉ tiêu tại điểm làm việc ($\Gamma_{MS}, \Gamma_{ML}$):}
+    Thay $\Gamma_S = \Gamma_{MS}, \Gamma_L = \Gamma_{ML}$ vào~\eqref{eq:gamma-in}, \eqref{eq:gamma-out}, \eqref{eq:gt}, \eqref{eq:noise-figure} và \eqref{eq:vswr-def}:
+    \[\begin{gathered}
+        \Gamma_{\text{in}} = \Gamma_{MS}^* = 0.9065\angle 118.60^\circ, \qquad
+        \Gamma_{\text{out}} = \Gamma_{ML}^* = 0.7698\angle 179.65^\circ, \\
+        \text{VSWR}_{\text{in}} = \text{VSWR}_{\text{out}} = 1.000, \qquad
+        G_{T,\max} = 13.027\text{ dB}, \qquad
+        F(\Gamma_{MS}) = 2.999\text{ dB}.
+    \end{gathered}\]
+
+    \item \textbf{Bước 5 -- Tổng hợp thông số mạch phối hợp dây chêm đơn hở mạch:}
+    Quy đổi sang trở kháng yêu cầu tại hai cửa ($Z_0 = 50\ \Omega$): $Z_S = 3.31 - j29.59\ \Omega$ và $Z_L = 6.50 - j0.15\ \Omega$. Tổng hợp mạch dây chêm song song hở mạch (chọn nghiệm $l/\lambda < 0.25$ ngắn nhất) trên phiến Rogers RO4003C ($\varepsilon_r = 3.55,\ h = 0.813\text{ mm},\ W_{50\Omega} = 1.82\text{ mm},\ \lambda_g = 29.97\text{ mm}$ tại $6.0\text{ GHz}$):
+    \begin{itemize}
+        \item \emph{Ngõ vào:} $d_1 = 0.4494\lambda$ ($13.47\text{ mm}$), dây chêm $l_1 = 0.2136\lambda$ ($6.40\text{ mm}$).
+        \item \emph{Ngõ ra:} $d_2 = 0.0546\lambda$ ($1.64\text{ mm}$), dây chêm $l_2 = 0.1874\lambda$ ($5.62\text{ mm}$).
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Bảng tổng hợp kết quả tính tay làm mốc đối chiếu}
+\begin{table}[H]
+    \centering
+    \begin{tabularx}{\textwidth}{|L{0.34}|C{0.30}|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Đại lượng} & \textbf{Giá trị tính tay ($6.0\text{ GHz}$)} & \textbf{Công thức / Lập luận áp dụng} \\
+        \hline
+        Định thức $\Delta$, Hệ số $K, \mu$ & $0.4283\angle 166.88^\circ$; $K=1.0138$; $\mu=1.0217$ & Phương trình \eqref{eq:stability-k-mu} (ổn định vô điều kiện) \\
+        \hline
+        Hệ số phẩm chất $U$ & $0.0994$ ($[-0.82, +0.91]\text{ dB}$) & Phương trình \eqref{eq:unilateral-u} (dùng song hướng) \\
+        \hline
+        Nghiệm phối hợp ($\Gamma_{MS}, \Gamma_{ML}$) & $0.9065\angle -118.60^\circ$; $0.7698\angle -179.65^\circ$ & Phương trình \eqref{eq:conj-match} \\
+        \hline
+        Độ lợi $G_{T,\max}$, Nhiễu $F$, $\text{VSWR}$ & $13.027\text{ dB}$; $2.999\text{ dB}$; $1.000 / 1.000$ & Phương trình \eqref{eq:gt}, \eqref{eq:noise-figure}, \eqref{eq:vswr-def} \\
+        \hline
+        Dây chêm đơn vào / ra (RO4003C) & $(0.4494\lambda,\ 0.2136\lambda)$ / $(0.0546\lambda,\ 0.1874\lambda)$ & Dây chêm hở mạch ngắn nhất \\
+        \hline
+    \end{tabularx}
+    \caption{Tổng hợp kết quả tính tay ATF-34143 tại $6.0\text{ GHz}$ (mốc đối chiếu Chương 2 và 3)}
     \label{tab:ket-qua-tinh-tay}
 \end{table}

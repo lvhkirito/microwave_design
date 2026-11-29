@@ -23,7 +23,7 @@
     colorlinks=false,
     pdfborder={0 0 0},
     pdftitle={Báo cáo Bài tập lớn Kỹ thuật Siêu cao tần},
-    pdfauthor={Lê Vĩnh Hưng}
+    pdfauthor={Lê Vĩnh Hưng, Nguyễn Đức Hào}
 ]{hyperref}
 
 \usepackage{tikz}
@@ -77,11 +77,30 @@
 \numberwithin{figure}{section}      % numbering figure by section
 \numberwithin{equation}{section}    % numbering equation by section
 
+% Khung trình bày giải thuật / mã giả chuẩn mực không cần gói ngoài
+\newcounter{algo}[section]
+\renewcommand{\thealgo}{\thesection.\arabic{algo}}
+\newenvironment{algobox}[1]{%
+    \refstepcounter{algo}%
+    \par\vspace{0.4em}\noindent
+    \begin{minipage}{\textwidth}
+    \renewcommand{\baselinestretch}{1.10}\selectfont
+    \hrule height 0.9pt\vspace{0.25em}
+    {\small\textbf{Thuật toán~\thealgo:} #1}\par\vspace{0.20em}
+    \hrule height 0.4pt\vspace{0.25em}
+    \small
+}{%
+    \vspace{0.20em}\hrule height 0.9pt
+    \end{minipage}\par\vspace{0.4em}
+}
+
 \begin{document}
 % Đổi tên các mục mặc định sang tiếng Việt
 \renewcommand{\refname}{TÀI LIỆU THAM KHẢO}
 \renewcommand{\listfigurename}{DANH SÁCH HÌNH MINH HỌA}
 \renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}
+\renewcommand{\lstlistingname}{Đoạn mã}
+\setcounter{tocdepth}{2}
 
 % Lưu ý: Tổng độ dài báo cáo không quá 25 trang (không kể phụ lục).
 \input{title.tex}
@@ -92,7 +111,7 @@
 \newpage
 \listoftables
 \newpage
-\tableofcontents
+{\setlength{\parskip}{0.15em}\tableofcontents}
 \newpage
 
 \pagenumbering{arabic}
@@ -101,5 +120,6 @@
 \input{chapter/3_kiem_chung_doc_lap}
 \input{chapter/4_ket_luan}
 \input{refs}
+\input{appendix}
 
 \end{document}

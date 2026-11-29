@@ -15,3 +15,19 @@ venv/
 .DS_Store
 *.swp
 *.tmp
+
+# LaTeX build artifacts
+latex/*.aux
+latex/*.bbl
+latex/*.blg
+latex/*.fdb_latexmk
+latex/*.fls
+latex/*.lof
+latex/*.log
+latex/*.lot
+latex/*.out
+latex/*.synctex.gz
+latex/*.toc
+
+# Internal planning docs
+docs/PLAN_*.md

@@ -1,33 +1,198 @@
 \newpage
-\section{\texorpdfstring{MÔ HÌNH, THIẾT KẾ VÀ\\ TRIỂN KHAI CHƯƠNG TRÌNH}{MÔ HÌNH, THIẾT KẾ VÀ TRIỂN KHAI CHƯƠNG TRÌNH}}
+\section[PHƯƠNG ÁN THIẾT KẾ VÀ GIẢI THUẬT TÍNH TOÁN]{\texorpdfstring{PHƯƠNG ÁN THIẾT KẾ VÀ GIẢI THUẬT TÍNH TOÁN}{PHƯƠNG ÁN THIẾT KẾ VÀ GIẢI THUẬT TÍNH TOÁN}}
 
-\subsection{Phương pháp thực hiện và công cụ sử dụng}
-% Mô tả phương pháp triển khai phù hợp với đề tài (chương trình tự viết, mô phỏng mạch/EM, layout PCB, hoặc hệ thống đo lường).
-[Trình bày tổng quan phương pháp thực hiện, phần mềm/ngôn ngữ/thiết bị sử dụng, quy ước tham số đầu vào và đầu ra.]
+\subsection{Quy trình thiết kế mạch khuếch đại vi ba tổng quát}
+Từ cơ sở lý thuyết tại Chương~1, quy trình phân tích và thiết kế một tầng khuếch đại siêu cao tần từ dữ liệu đo tham số tán xạ đến mạch phối hợp trở kháng được tổ chức thành 7 bước tuần tự như minh họa trong Hình~\ref{fig:flowchart-tong-pipeline}. Các thuật toán tính toán lõi -- gồm rút gọn đồ thị dòng tín hiệu theo quy tắc Mason, khảo sát ổn định, tính và vẽ các họ vòng tròn trên đồ thị Smith, tổng hợp mạch phối hợp và mô phỏng theo chuỗi ma trận $ABCD$ -- được nhóm tự viết bằng Python (\texttt{NumPy}, \texttt{Matplotlib}) mà không dùng thư viện RF có sẵn. Chi tiết tổ chức tệp mã nguồn và lệnh chạy được trình bày trong Phụ lục~A.
 
-\subsection{Xây dựng mô hình / Thiết kế / Thuật toán chính}
-% Trình bày kiến trúc hệ thống, sơ đồ mạch, hình học cấu trúc, hoặc thuật toán cốt lõi do nhóm tự xây dựng.
-\subsubsection{Kiến trúc tổng thể / Sơ đồ khối}
-[Mô tả các khối chức năng chính, mối liên hệ giữa các thành phần hoặc quy trình xử lý của mô hình/thiết kế/chương trình.]
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.28cm and 0.45cm,
+        box/.style={rectangle, rounded corners=3pt, draw=blue!70!black, fill=blue!5, thick, text width=9.6cm, align=center, minimum height=0.60cm, font=\footnotesize},
+        dec/.style={rectangle, rounded corners=3pt, draw=orange!80!black, fill=orange!10, thick, text width=9.6cm, align=center, minimum height=0.60cm, font=\footnotesize},
+        outbox/.style={rectangle, rounded corners=3pt, draw=green!55!black, fill=green!8, thick, text width=9.6cm, align=center, minimum height=0.60cm, font=\footnotesize},
+        arrow/.style={-{Stealth[length=2.0mm]}, thick}
+    ]
+        \node[box] (n1) {\textbf{Bước 1 -- Chuẩn bị dữ liệu linh kiện:} Đọc ma trận $[S(f)]$, tham số nhiễu ($F_{\min}, \Gamma_{\text{opt}}, r_n$) và chọn $f_0$};
+        \node[box, below=of n1] (n2) {\textbf{Bước 2 -- Khảo sát ổn định \& Mô hình hóa:} Tính $K, |\Delta|, \mu, U$; chọn mô hình song hướng ($S_{12}\neq 0$) hay đơn hướng};
+        \node[box, below=of n2] (n3) {\textbf{Bước 3 -- Biểu diễn trên đồ thị Smith:} Dựng các họ vòng tròn ổn định, độ lợi ($G_A, G_P$), nhiễu ($F$) và $\text{VSWR}$};
+        \node[dec, below=of n3] (n4) {\textbf{Bước 4 -- Chọn điểm làm việc $(\Gamma_S, \Gamma_L)$:} Phối hợp liên hợp cực đại, đánh đổi LNA hoặc độ lợi chỉ định};
+        \node[box, below=of n4] (n5) {\textbf{Bước 5 -- Tính kiểm tra bằng SFG Mason:} Rút gọn SFG để tính $\Gamma_{\text{in}}, \Gamma_{\text{out}}, G_T, G, G_A, F, \text{VSWR}$};
+        \node[box, below=of n5] (n6) {\textbf{Bước 6 -- Tổng hợp mạch phối hợp \& Vi dải:} Tính dây chêm đơn $(d, l)/\lambda$ hoặc mạng $L$--$C$; quy đổi sang mm};
+        \node[outbox, below=of n6] (n7) {\textbf{Bước 7 -- Mô phỏng mạch khép kín \& Đối chiếu:} Nhân chuỗi $ABCD$ theo tần số tính $S_{\text{tot}}(f), \text{BW}_{1\text{dB}}$; đối chiếu \texttt{Qucs-S}};
 
-\subsubsection{Chi tiết triển khai kỹ thuật}
-[Trình bày thông số thiết kế, kích thước hình học, kịch bản mô phỏng hoặc đoạn mã thuật toán trọng tâm.]
+        \draw[arrow] (n1) -- (n2);
+        \draw[arrow] (n2) -- (n3);
+        \draw[arrow] (n3) -- (n4);
+        \draw[arrow] (n4) -- (n5);
+        \draw[arrow] (n5) -- (n6);
+        \draw[arrow] (n6) -- (n7);
 
-% Khung mẫu khi cần chèn mã nguồn (nếu có):
-% \begin{lstlisting}[language=Python, caption={[Mô tả đoạn mã minh họa]}, label={lst:code-sample}]
-% # Chèn mã nguồn thuật toán chính tại đây
-% \end{lstlisting}
+        % Vòng phản hồi hiệu chỉnh nếu mô phỏng chưa đạt chỉ tiêu
+        \draw[arrow, dashed, draw=red!75!black] (n7.east) -- ++(0.65,0) |- node[pos=0.25, right, align=left, font=\scriptsize\color{red!75!black}, text width=2.3cm]{Chưa đạt RL / băng rộng $\to$ hiệu chỉnh $(\Gamma_S, \Gamma_L)$} (n4.east);
+    \end{tikzpicture}
+    \caption{Sơ đồ tổng quát quy trình thiết kế mạch khuếch đại siêu cao tần từ dữ liệu đo đến mạch phối hợp}
+    \label{fig:flowchart-tong-pipeline}
+\end{figure}
 
-\subsection{Kết quả thực hiện và ví dụ minh họa}
-% Trình bày kết quả chạy chương trình kèm ví dụ tái lập được, kết quả mô phỏng mạch/EM, hoặc số liệu khảo sát đo lường.
-[Trình bày đồ thị đáp ứng, bảng thông số đạt được hoặc kết quả chạy ví dụ minh họa kèm hướng dẫn tái lập.]
+\subsection{Giải thuật chi tiết cho từng thành phần thiết kế}
+Thay vì mô tả sơ lược ở mức khối chức năng, các tiểu mục dưới đây trình bày rõ từng bước xử lý dưới dạng mã giả cho 6 bài toán lõi của hệ thống.
 
-% \begin{figure}[H]
-%     \centering
-%     \includegraphics[width=0.8\textwidth]{images/ten_ket_qua.png}
-%     \caption{[Kết quả mô hình / mô phỏng / chương trình]}
-%     \label{fig:ket-qua-thuc-hien}
-% \end{figure}
+\subsubsection{Chuẩn hóa dữ liệu tham số tán xạ và nội suy theo tần số}
+Dữ liệu đo định dạng Touchstone (\texttt{.s2p}) có thể lưu ở ba hệ tọa độ khác nhau (\texttt{DB}, \texttt{MA}, \texttt{RI}). Khi tần số công tác $f_0$ nằm giữa hai điểm đo rời rạc, nếu nội suy trực tiếp theo phần thực và phần ảo sẽ làm co biên độ $|\Gamma|$ trên đồ thị Smith; do đó ta trải pha liên tục trước khi nội suy riêng biên độ và pha (Thuật toán~\ref{alg:parser}).
 
-\subsection{Mở rộng và tối ưu hóa (nếu có)}
-[Trình bày các cải tiến, khảo sát dung sai/độ nhạy, tối ưu hóa tham số hoặc hướng mở rộng so với yêu cầu cơ bản.]
+\begin{algobox}{Đọc tệp Touchstone \texttt{.s2p} và nội suy ma trận $[S(f_0)]$}\label{alg:parser}
+\textbf{Đầu vào:} Tệp \texttt{.s2p}, tần số thiết kế $f_0$.\\
+\textbf{Đầu ra:} Ma trận $[S(f_0)] \in \mathbb{C}^{2\times 2}$, trở kháng chuẩn $Z_0$, tham số nhiễu $(F_{\min}, \Gamma_{\text{opt}}, r_n)$ (nếu có).
+\begin{enumerate}[leftmargin=1.8em, label=\arabic*., itemsep=1pt]
+    \item Đọc dòng tùy chọn bắt đầu bằng \texttt{\#} để tách đơn vị tần số ($u_f \in \{\text{Hz}, \text{kHz}, \text{MHz}, \text{GHz}\}$), định dạng tọa độ (\texttt{DB}, \texttt{MA}, \texttt{RI}) và trở kháng chuẩn $Z_0$.
+    \item \textbf{Với mỗi} dòng dữ liệu $(f_k, v_1, \dots, v_8)$ khi tần số tăng dần: quy đổi $f_k$ sang Hz và chuyển từng cặp $(x, y)$ về số phức $S_{ij}(f_k)$:
+    \begin{itemize}[leftmargin=1.4em, itemsep=0pt]
+        \item \textbf{Nếu} định dạng \texttt{DB}: $S_{ij} \leftarrow 10^{x/20}\,e^{j y \pi/180}$.
+        \item \textbf{Nếu} định dạng \texttt{MA}: $S_{ij} \leftarrow x\,e^{j y \pi/180}$.
+        \item \textbf{Nếu} định dạng \texttt{RI}: $S_{ij} \leftarrow x + jy$.
+    \end{itemize}
+    \item Khi phát hiện tần số giảm đột ngột (dấu hiệu bắt đầu khối nhiễu): tách các dòng còn lại thành bảng $(f_m, F_{\min}, |\Gamma_{\text{opt}}|, \angle\Gamma_{\text{opt}}, r_n)$.
+    \item \textbf{Nếu} $f_0$ trùng điểm đo $f_k$: lấy trực tiếp $[S(f_k)]$. \textbf{Ngược lại}, với từng phần tử $S_{ij}(f)$:
+    \begin{itemize}[leftmargin=1.4em, itemsep=0pt]
+        \item Tính biên độ $M_{ij}(f_k) = |S_{ij}(f_k)|$ và trải pha liên tục $\Phi_{ij}(f_k) = \text{unwrap}(\arg S_{ij}(f_k))$.
+        \item Nội suy tuyến tính $M_{ij}(f_0), \Phi_{ij}(f_0)$ theo $f_0$, sau đó tái tạo $S_{ij}(f_0) \leftarrow M_{ij}(f_0)\,e^{j\Phi_{ij}(f_0)}$.
+    \end{itemize}
+    \item \textbf{Trả về} $[S(f_0)], Z_0$ và tham số nhiễu đã nội suy tại $f_0$.
+\end{enumerate}
+\end{algobox}
+
+\subsubsection{Thuật toán rút gọn đồ thị dòng tín hiệu SFG bằng quy tắc Mason}
+Ta biểu diễn mạch khuếch đại hai cửa bằng đồ thị có hướng 5 nút $\{b_S, a_1, b_1, a_2, b_2\}$ với 7 cạnh trọng số phức theo Hình~\ref{fig:sfg-two-port}. Thuật toán~\ref{alg:mason} dùng tìm kiếm theo chiều sâu (DFS) để tự động liệt kê các đường thẳng tiến và vòng kín, sau đó tính định thức $\Delta$ và $\Delta_k$ theo~\eqref{eq:mason-rule}.
+
+\begin{algobox}{Rút gọn SFG tự động bằng DFS và quy tắc Mason}\label{alg:mason}
+\textbf{Đầu vào:} Ma trận $[S]$, hệ số phản xạ nguồn $\Gamma_S$, tải $\Gamma_L$, cặp nút (nguồn $u$, đích $v$).\\
+\textbf{Đầu ra:} Hàm truyền $T_{u\to v}$, hệ số phản xạ $\Gamma_{\text{in}}, \Gamma_{\text{out}}$ và các độ lợi $G_T, G, G_A, U$.
+\begin{enumerate}[leftmargin=1.8em, label=\arabic*., itemsep=1pt]
+    \item Khởi tạo đồ thị có hướng $G = (V, E)$ gồm $V = \{b_S, a_1, b_1, a_2, b_2\}$ và danh sách cạnh trọng số: $(b_S\!\to\!a_1, 1)$, $(a_1\!\to\!b_1, S_{11})$, $(a_1\!\to\!b_2, S_{21})$, $(a_2\!\to\!b_1, S_{12})$, $(a_2\!\to\!b_2, S_{22})$, $(b_1\!\to\!a_1, \Gamma_S)$, $(b_2\!\to\!a_2, \Gamma_L)$.
+    \item Gọi tìm kiếm DFS từ $u$ đến $v$ (không lặp đỉnh) để thu tập đường thẳng tiến $\mathcal{P} = \{(P_k, V_{P_k})\}$, với $P_k$ là tích trọng số các cạnh trên đường đi và $V_{P_k}$ là tập đỉnh đi qua.
+    \item Tìm toàn bộ chu trình sơ cấp trên $G$ và chuẩn hóa theo đỉnh nhỏ nhất để loại chu trình trùng lặp, thu tập vòng kín $\mathcal{L} = \{(L_i, V_{L_i})\}$.
+    \item Xây dựng định thức đồ thị $\Delta$ theo nguyên lý bao hàm -- loại trừ cho các tập $m$ vòng đôi một không giao đỉnh ($V_{L_{i_a}} \cap V_{L_{i_b}} = \emptyset$):
+    \[
+        \Delta \leftarrow 1 + \sum_{m \ge 1} (-1)^m \sum_{\substack{\{i_1,\dots,i_m\} \text{ rời nhau}}} L_{i_1}\cdots L_{i_m}.
+    \]
+    \item \textbf{Với mỗi} đường thẳng tiến $(P_k, V_{P_k}) \in \mathcal{P}$: lọc tập vòng con $\mathcal{L}_k = \{L_i \in \mathcal{L} : V_{L_i} \cap V_{P_k} = \emptyset\}$ và tính định thức con $\Delta_k$ tương tự Bước~4.
+    \item Tính $T_{u\to v} \leftarrow \frac{1}{\Delta} \sum_k P_k \Delta_k$. Lần lượt áp dụng cho $(a_1\!\to\!b_1)$ (khi $\Gamma_S=0$) để được $\Gamma_{\text{in}}$, $(a_2\!\to\!b_2)$ (khi $\Gamma_L=0$) để được $\Gamma_{\text{out}}$, và $(b_S\!\to\!b_2)$ để tính $G_T, G, G_A, U$ theo~\eqref{eq:gt}--\eqref{eq:unilateral-u}.
+    \item \textbf{Trả về} $T_{u\to v}, \Gamma_{\text{in}}, \Gamma_{\text{out}}, G_T, G, G_A, U$.
+\end{enumerate}
+\end{algobox}
+
+\subsubsection{Khảo sát độ ổn định và tính các họ vòng tròn trên đồ thị Smith}
+Thuật toán~\ref{alg:stability} tính các chỉ số ổn định, xác định miền an toàn dựa trên điều kiện tại tâm $\Gamma = 0$ và tạo tập tọa độ phức để biểu diễn trên hệ lưới đồ thị Smith tự dựng.
+
+\begin{algobox}{Khảo sát ổn định và dựng họ vòng tròn thiết kế trên đồ thị Smith}\label{alg:stability}
+\textbf{Đầu vào:} Ma trận $[S(f_0)]$ và tập các mức độ lợi $\{G_A\}, \{G_P\}$, mức nhiễu $\{F\}$, mức $\{\text{VSWR}\}$.\\
+\textbf{Đầu ra:} Chỉ số $(K, |\Delta|, \mu)$, miền ổn định và danh sách vòng tròn $(C, R)$ trên mặt phẳng $\Gamma_S, \Gamma_L$.
+\begin{enumerate}[leftmargin=1.8em, label=\arabic*., itemsep=1pt]
+    \item Tính $\Delta \leftarrow S_{11}S_{22} - S_{12}S_{21}$, hệ số Rollett $K$ và Edwards--Sinsky $\mu$ theo~\eqref{eq:stability-k-mu}.
+    \item \textbf{Nếu} $K > 1$ \textbf{và} $|\Delta| < 1$: gắn nhãn \textit{ổn định vô điều kiện} (toàn đĩa $|\Gamma| \le 1$ an toàn).\\
+    \textbf{Ngược lại}: tính vòng tròn ổn định $(C_S, R_S), (C_L, R_L)$ theo~\eqref{eq:stability-circles} và xác định miền ổn định:
+    \begin{itemize}[leftmargin=1.4em, itemsep=0pt]
+        \item Mặt phẳng $\Gamma_L$: tâm $\Gamma_L=0$ ổn định nếu $|S_{11}| < 1$; suy ra vùng an toàn nằm trong hay ngoài $(C_L, R_L)$ dựa vào dấu của $|C_L| - R_L$.
+        \item Mặt phẳng $\Gamma_S$: kiểm tra tương tự với điều kiện $|S_{22}| < 1$ và dấu của $|C_S| - R_S$.
+    \end{itemize}
+    \item Tính tâm và bán kính vòng tròn đẳng độ lợi song hướng $(C_a, R_a), (C_p, R_p)$ theo~\eqref{eq:bilateral-circles} (hoặc đơn hướng theo~\eqref{eq:unilateral-circles} khi đặt $S_{12}=0$), vòng tròn đẳng nhiễu $(C_F, R_F)$ theo~\eqref{eq:noise-circles} và vòng tròn đẳng $\text{VSWR}$ $(C_V, R_V)$ theo~\eqref{eq:vswr-circles}.
+    \item Lấy mẫu $N$ góc $\phi \in [0, 2\pi)$ để dựng đường cong $\Gamma(\phi) = C + R e^{j\phi}$, cắt phần ngoài đĩa đơn vị $|\Gamma| > 1$ và chiếu lên lưới đẳng $r, x$ của đồ thị Smith.
+    \item \textbf{Trả về} thông số ổn định và tập vòng tròn đã chuẩn hóa tọa độ.
+\end{enumerate}
+\end{algobox}
+
+\subsubsection{\texorpdfstring{Giải thuật lựa chọn điểm làm việc $(\Gamma_S, \Gamma_L)$ theo mục tiêu thiết kế}{Giải thuật lựa chọn điểm làm việc (Gamma S, Gamma L) theo mục tiêu thiết kế}}
+Tùy theo chế độ thiết kế được chọn (độ lợi cực đại, đánh đổi LNA hoặc độ lợi chỉ định), Thuật toán~\ref{alg:design-point} xác định cặp hệ số phản xạ $(\Gamma_S, \Gamma_L)$ phù hợp trong miền ổn định.
+
+\begin{algobox}{Tìm điểm làm việc $(\Gamma_S, \Gamma_L)$ theo mục tiêu thiết kế}\label{alg:design-point}
+\textbf{Đầu vào:} Ma trận $[S]$, tham số nhiễu $(F_{\min}, \Gamma_{\text{opt}}, r_n)$, chế độ thiết kế, ràng buộc $(F_{\max}, \text{VSWR}_{\text{in,max}}, \text{VSWR}_{\text{out,max}}, G_{\text{req}})$.\\
+\textbf{Đầu ra:} Cặp điểm làm việc $(\Gamma_S^*, \Gamma_L^*)$ và các chỉ tiêu $(G_T, F, \text{VSWR}_{\text{in}}, \text{VSWR}_{\text{out}})$.
+\begin{enumerate}[leftmargin=1.8em, label=\arabic*., itemsep=1pt]
+    \item \textbf{Trường hợp 1 -- Phối hợp liên hợp cực đại} (khi $K > 1, |\Delta| < 1$):
+    \begin{itemize}[leftmargin=1.4em, itemsep=0pt]
+        \item Tính $B_1, C_1, B_2, C_2$ và nghiệm giải tích $\Gamma_S^* \leftarrow \Gamma_{MS},\ \Gamma_L^* \leftarrow \Gamma_{ML}$ theo~\eqref{eq:conj-match}.
+    \end{itemize}
+    \item \textbf{Trường hợp 2 -- Đánh đổi đa mục tiêu cho LNA}:
+    \begin{itemize}[leftmargin=1.4em, itemsep=0pt]
+        \item Khởi tạo $G_{\text{best}} \leftarrow -\infty$; sinh lưới ứng viên $\Gamma_S$ trong đĩa $|\Gamma_S| < 0.96$ (tập trung quanh $\Gamma_{\text{opt}}$, vòng $F = F_{\max}$ và $\Gamma_{MS}$).
+        \item \textbf{Với mỗi} ứng viên $\Gamma_S$ thuộc miền ổn định nguồn và thỏa $F(\Gamma_S) \le F_{\max}$:
+        \begin{enumerate}[leftmargin=1.4em, label=\alph*., itemsep=0pt]
+            \item Tính $\Gamma_{\text{out}}(\Gamma_S)$ theo~\eqref{eq:gamma-out} và đặt $\Gamma_L \leftarrow \Gamma_{\text{out}}^*(\Gamma_S)$ (để ngõ ra có $\text{VSWR}_{\text{out}} = 1$).
+            \item \textbf{Nếu} $\Gamma_L$ thuộc miền ổn định tải: tính $\text{VSWR}_{\text{in}}$ và độ lợi $G_T(\Gamma_S, \Gamma_L)$.
+            \item \textbf{Nếu} $\text{VSWR}_{\text{in}} \le \text{VSWR}_{\text{in,max}}$ \textbf{và} $G_T > G_{\text{best}}$: cập nhật $G_{\text{best}} \leftarrow G_T$, $(\Gamma_S^*, \Gamma_L^*) \leftarrow (\Gamma_S, \Gamma_L)$.
+        \end{enumerate}
+    \end{itemize}
+    \item \textbf{Trường hợp 3 -- Độ lợi chỉ định $G_{\text{req}}$}: lấy mẫu điểm trên vòng tròn đẳng độ lợi tương ứng trong miền ổn định, chọn điểm có $|\Gamma_S|, |\Gamma_L|$ nhỏ nhất để hạn chế hệ số phẩm chất $Q$.
+    \item Tính kiểm tra ngược $(G_T, F, \text{VSWR}_{\text{in}}, \text{VSWR}_{\text{out}})$ bằng Thuật toán~\ref{alg:mason} và \textbf{trả về} kết quả.
+\end{enumerate}
+\end{algobox}
+
+\subsubsection{Tổng hợp mạch phối hợp trở kháng và quy đổi kích thước vi dải}
+Từ cặp $(\Gamma_S, \Gamma_L)$ đã chọn, ta cần biến đổi trở kháng chuẩn $Z_0 = 50\ \Omega$ thành $Z_S, Z_L$ tại hai cửa transistor. Thuật toán~\ref{alg:matching} trình bày các bước giải cho cấu trúc dây chêm song song đơn (Single-Stub) và quy đổi sang kích thước mạch in (cấu trúc mạng hình L $L$--$C$ được giải tương tự bằng hệ phương trình điện kháng $B, X$ theo vùng $R \gtrless Z_0$).
+
+\begin{algobox}{Tổng hợp mạch phối hợp dây chêm đơn và quy đổi kích thước vi dải}\label{alg:matching}
+\textbf{Đầu vào:} Hệ số phản xạ mục tiêu $\Gamma_{\text{target}} \in \{\Gamma_S, \Gamma_L\}$, trở kháng chuẩn $Z_0$, loại dây chêm (\textit{hở} hoặc \textit{ngắn} mạch), thông số đế điện môi $(\varepsilon_r, h, f_0)$.\\
+\textbf{Đầu ra:} Chiều dài điện $(d/\lambda, l/\lambda)$ và kích thước vật lý $(W_{50\Omega}, d_{\text{mm}}, l_{\text{mm}})$.
+\begin{enumerate}[leftmargin=1.8em, label=\arabic*., itemsep=1pt]
+    \item Tính trở kháng và dẫn nạp chuẩn hóa cần tổng hợp: $z = r + jx = \frac{1 + \Gamma_{\text{target}}}{1 - \Gamma_{\text{target}}}$, $y = g + jb = 1/z$.
+    \item Giải phương trình đưa phần thực dẫn nạp về $g = 1$ (đường tròn phối hợp trên biểu đồ dẫn nạp):
+    \begin{itemize}[leftmargin=1.4em, itemsep=0pt]
+        \item \textbf{Nếu} $|r - 1| > 10^{-9}$: tính hai nghiệm $t_{1,2} = \frac{x \pm \sqrt{r[(1-r)^2 + x^2]}}{r - 1}$; \textbf{ngược lại} $t_1 = -x/2$.
+        \item \textbf{Với mỗi} nghiệm $t_k$: quy đổi sang khoảng cách điện $d_k/\lambda \leftarrow \frac{1}{2\pi}\arctan(t_k)$ (cộng $0.5$ nếu âm).
+    \end{itemize}
+    \item Tại vị trí $d_k$, tính điện nạp dư $b_{\text{dư}} = \frac{r^2 t_k - (1 - x t_k)(x + t_k)}{r^2 + (x + t_k)^2}$, từ đó cần dây chêm có điện nạp bù $b_{\text{stub}} = -b_{\text{dư}}$:
+    \begin{itemize}[leftmargin=1.4em, itemsep=0pt]
+        \item Dây chêm hở mạch: $l_k/\lambda \leftarrow \frac{1}{2\pi}\arctan(b_{\text{stub}})$ (cộng $0.5$ nếu âm).
+        \item Dây chêm ngắn mạch: $l_k/\lambda \leftarrow -\frac{1}{2\pi}\arctan(1/b_{\text{stub}})$ (cộng $0.5$ nếu âm).
+    \end{itemize}
+    \item Chọn cặp $(d, l)$ có chiều dài dây chêm $l/\lambda$ ngắn nhất ($l < 0.25\lambda$) để giảm tổn hao và kích thước.
+    \item Áp dụng công thức Hammerstad--Jensen~\cite{hammerstad1980} với $(Z_0, \varepsilon_r, h)$ để tính bề rộng $W_{50\Omega}$, hằng số điện môi hiệu dụng $\varepsilon_{\text{eff}}$ và bước sóng dẫn $\lambda_g = c_0 / (f_0\sqrt{\varepsilon_{\text{eff}}})$.
+    \item Quy đổi $d_{\text{mm}} \leftarrow (d/\lambda)\lambda_g$, $l_{\text{mm}} \leftarrow (l/\lambda)\lambda_g$ và \textbf{trả về} kết quả.
+\end{enumerate}
+\end{algobox}
+
+\subsubsection{\texorpdfstring{Mô phỏng mạch khép kín theo tần số bằng chuỗi ma trận $ABCD$}{Mô phỏng mạch khép kín theo tần số bằng chuỗi ma trận ABCD}}
+Để khảo sát đáp ứng băng rộng quanh $f_0$, từng phần tử của mạch phối hợp được biểu diễn qua ma trận truyền đạt $ABCD$ phụ thuộc tần số. Với đoạn đường truyền không tổn hao có góc điện $\theta(f) = 2\pi(l/\lambda)(f/f_0)$ và dây chêm song song hở mạch có điện nạp $B_{\text{stub}}(f) = Y_0 \tan\theta_{\text{stub}}(f)$:
+\begin{equation}
+    \mathbf{T}_{\text{TL}}(f) = \begin{bmatrix} \cos\theta & j Z_0 \sin\theta \\ j Y_0 \sin\theta & \cos\theta \end{bmatrix}, \qquad
+    \mathbf{T}_{\text{stub}}(f) = \begin{bmatrix} 1 & 0 \\ j B_{\text{stub}}(f) & 1 \end{bmatrix}.
+    \label{eq:abcd-tline}
+\end{equation}
+Quy trình quét tần số và trích xuất đáp ứng toàn mạch được thực hiện theo Thuật toán~\ref{alg:cosim}.
+
+\begin{algobox}{Mô phỏng đáp ứng tần số mạch khuếch đại bằng chuỗi ma trận $ABCD$}\label{alg:cosim}
+\textbf{Đầu vào:} Dữ liệu $[S_{\text{DUT}}(f)]$, thông số mạng phối hợp vào $(d_1, l_1)$ và ra $(d_2, l_2)$, dải quét $[f_{\min}, f_{\max}]$ gồm $N_f$ điểm. \\
+\textbf{Đầu ra:} Đáp ứng toàn mạch $|S_{21}(f)|, |S_{11}(f)|, |S_{22}(f)|$, $\text{VSWR}(f)$ và băng thông $\text{BW}_{1\text{dB}}$.
+\begin{enumerate}[leftmargin=1.8em, label=\arabic*., itemsep=1pt]
+    \item Khởi tạo lưới tần số đều $f_k \in [f_{\min}, f_{\max}]$ với $k = 1, \dots, N_f$ (chứa điểm $f_0$).
+    \item \textbf{Với mỗi} tần số $f_k$:
+    \begin{enumerate}[leftmargin=1.4em, label=\alph*., itemsep=0pt]
+        \item Nội suy $[S_{\text{DUT}}(f_k)]$ bằng Thuật toán~\ref{alg:parser} và chuyển sang ma trận $\mathbf{T}_{\text{DUT}}(f_k)$ qua phép đổi $S \to ABCD$.
+        \item Tính ma trận mạng phối hợp ngõ vào $\mathbf{T}_{\text{IMN}}(f_k) = \mathbf{T}_{\text{stub}}(l_1, f_k)\,\mathbf{T}_{\text{TL}}(d_1, f_k)$ và ngõ ra $\mathbf{T}_{\text{OMN}}(f_k) = \mathbf{T}_{\text{TL}}(d_2, f_k)\,\mathbf{T}_{\text{stub}}(l_2, f_k)$ theo~\eqref{eq:abcd-tline}.
+        \item Nhân nối tiếp ba khối: $\mathbf{T}_{\text{tot}}(f_k) \leftarrow \mathbf{T}_{\text{IMN}}(f_k)\,\mathbf{T}_{\text{DUT}}(f_k)\,\mathbf{T}_{\text{OMN}}(f_k)$.
+        \item Quy đổi ngược $\mathbf{T}_{\text{tot}}(f_k) \to [S_{\text{tot}}(f_k)]$ theo $Z_0 = 50\ \Omega$; lưu $|S_{ij}(f_k)|_{\text{dB}}$ và $\text{VSWR}(f_k) = \frac{1+|S_{ii}|}{1-|S_{ii}|}$.
+    \end{enumerate}
+    \item Xác định hai biên tần số $f_L, f_H$ nơi $|S_{21}(f)|$ giảm $1\text{ dB}$ so với tại $f_0$, tính $\text{BW}_{1\text{dB}} = \frac{f_H - f_L}{f_0}\times 100\%$ và kiểm tra điều kiện $|S_{11}(f_k)| < 1,\ |S_{22}(f_k)| < 1$ trên toàn dải.
+    \item \textbf{Trả về} các đường đáp ứng theo tần số và chỉ số băng thông.
+\end{enumerate}
+\end{algobox}
+
+\subsection{\texorpdfstring{Kết quả trực quan hóa thiết kế trên transistor \texttt{ATF-34143} tại $6.0\text{ GHz}$}{Kết quả trực quan hóa thiết kế trên transistor ATF-34143 tại 6.0 GHz}}
+Áp dụng các thuật toán trên cho transistor \textbf{ATF-34143} tại $f_0 = 6.0\text{ GHz}$, chương trình xuất ra đồ thị Smith kép (Hình~\ref{fig:smith-atf34143}) và sơ đồ mạch phối hợp dây chêm đơn hở mạch trên đế Rogers RO4003C ($\varepsilon_r = 3.55,\ h = 0.813\text{ mm}$, Hình~\ref{fig:matching-atf34143}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{images/atf34143_6ghz_smith.png}
+    \caption{Đồ thị Smith kép (Nguồn $\Gamma_S$ và Tải $\Gamma_L$) xuất từ chương trình cho ATF-34143 tại $6.0\text{ GHz}$, thể hiện các vòng tròn $G_A, G_P, F, \text{VSWR}$ cùng vị trí nghiệm liên hợp $(\Gamma_{MS}, \Gamma_{ML})$ và nghiệm đánh đổi LNA $(\Gamma_S, \Gamma_L)$}
+    \label{fig:smith-atf34143}
+\end{figure}
+
+\textbf{Nhận xét:} Trên Hình~\ref{fig:smith-atf34143}, điểm phối hợp liên hợp $\Gamma_{MS} = 0.9065\angle -118.6^\circ$ nằm khá sát biên vòng tròn đơn vị và cách xa điểm nhiễu cực tiểu $\Gamma_{\text{opt}} = 0.39\angle -142^\circ$, làm hệ số nhiễu tăng lên $F = 3.00\text{ dB}$. Khi dịch điểm nguồn vào trong đến $\Gamma_S = 0.784\angle -120^\circ$ (trên biên vòng $F = 1.5\text{ dB}$ và nằm trong vòng $\text{VSWR}_{\text{in}} = 1.5$), điểm làm việc vẫn nằm gần vòng độ lợi $G_A = 12.5\text{ dB}$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/atf34143_6ghz_matching.png}
+    \caption{Sơ đồ mạch phối hợp dây chêm đơn hở mạch vào/ra tổng hợp cho ATF-34143 tại $6.0\text{ GHz}$ (phương án phối hợp liên hợp cực đại, khớp với Bước~5 tính tay tại Mục~1.3)}
+    \label{fig:matching-atf34143}
+\end{figure}
