@@ -724,6 +724,8 @@ def run_qucss_simulation(netlist_text: str, working_dir: str, timeout_s: float =
         [exe],
         input=netlist_text,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
         cwd=working_dir,
         timeout=timeout_s,
