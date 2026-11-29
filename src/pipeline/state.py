@@ -36,9 +36,11 @@ class SParameterData:
         s_interp = np.zeros((2, 2), dtype=complex)
         for r in range(2):
             for c in range(2):
-                re_v = np.interp(f_clamped, freqs, mats[:, r, c].real)
-                im_v = np.interp(f_clamped, freqs, mats[:, r, c].imag)
-                s_interp[r, c] = complex(re_v, im_v)
+                mags = np.abs(mats[:, r, c])
+                angs = np.unwrap(np.angle(mats[:, r, c]))
+                mag_v = float(np.interp(f_clamped, freqs, mags))
+                ang_v = float(np.interp(f_clamped, freqs, angs))
+                s_interp[r, c] = mag_v * np.exp(1j * ang_v)
         return s_interp
 
 
@@ -64,9 +66,9 @@ class NoiseParameters:
         f_clamped = float(np.clip(f_hz, freqs[0], freqs[-1]))
         fmin_v = float(np.interp(f_clamped, freqs, fmins))
         rn_v = float(np.interp(f_clamped, freqs, rns))
-        re_g = float(np.interp(f_clamped, freqs, gopts.real))
-        im_g = float(np.interp(f_clamped, freqs, gopts.imag))
-        return fmin_v, complex(re_g, im_g), rn_v
+        gmag_v = float(np.interp(f_clamped, freqs, np.abs(gopts)))
+        gang_v = float(np.interp(f_clamped, freqs, np.unwrap(np.angle(gopts))))
+        return fmin_v, gmag_v * np.exp(1j * gang_v), rn_v
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,7 @@ class MatchingNetworkResult:
     stub_result: Optional[SingleStubResult] = None
     l_section_result: Optional[LSectionResult] = None
     physical_dimensions: Optional[Dict[str, float]] = None
+    l_section_options: Tuple[LSectionResult, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

@@ -110,17 +110,51 @@ class SmithChart:
         label: Optional[str] = None,
         linestyle: str = '-',
         linewidth: float = 1.5,
-        alpha: float = 0.9
+        alpha: float = 0.9,
+        annotate_text: Optional[str] = None,
+        annotate_angle_deg: Optional[float] = None,
+        clip_to_unit_disk: bool = True,
     ):
-        """Vẽ một vòng tròn tùy ý (ổn định, đẳng độ lợi, đẳng hệ số nhiễu) trên đồ thị."""
-        theta = np.linspace(0, 2 * np.pi, 200)
+        """Vẽ một vòng tròn tùy ý (ổn định, đẳng độ lợi, đẳng hệ số nhiễu, đẳng VSWR) kèm nhãn trực tiếp."""
+        theta = np.linspace(0, 2 * np.pi, 360)
         u = center.real + radius * np.cos(theta)
         v = center.imag + radius * np.sin(theta)
 
         line, = self.ax.plot(
             u, v, color=color, linestyle=linestyle,
-            linewidth=linewidth, alpha=alpha, label=label
+            linewidth=linewidth, alpha=alpha, label=label, zorder=4
         )
+        if clip_to_unit_disk:
+            clip_disk = MplCircle((0, 0), 1.01, transform=self.ax.transData)
+            line.set_clip_path(clip_disk)
+
+        if annotate_text and np.isfinite(radius) and radius >= 0.0:
+            # Chọn một điểm trên vòng tròn nằm gọn trong đĩa đơn vị (ưu tiên gần annotate_angle_deg)
+            inside_mask = (u**2 + v**2) <= 0.90**2
+            if np.any(inside_mask):
+                u_in = u[inside_mask]
+                v_in = v[inside_mask]
+                th_in = theta[inside_mask]
+                if annotate_angle_deg is not None:
+                    pref_rad = np.deg2rad(annotate_angle_deg % 360.0)
+                    ang_diff = np.abs(np.angle(np.exp(1j * (th_in - pref_rad))))
+                    best_i = int(np.argmin(ang_diff))
+                else:
+                    # Ưu tiên điểm gần tâm Smith nhưng không trùng tâm vòng
+                    best_i = int(np.argmin(u_in**2 + v_in**2))
+                tx, ty = float(u_in[best_i]), float(v_in[best_i])
+                self.ax.text(
+                    tx, ty, annotate_text,
+                    fontsize=7.5, color=color, weight='bold',
+                    ha='center', va='center', zorder=7,
+                    bbox=dict(
+                        boxstyle='round,pad=0.16',
+                        facecolor='white',
+                        edgecolor=color,
+                        alpha=0.82,
+                        linewidth=0.6,
+                    ),
+                )
         return line
 
     def plot_point(
@@ -129,16 +163,18 @@ class SmithChart:
         label: Optional[str] = None,
         color: str = 'blue',
         marker: str = 'o',
-        markersize: float = 7
+        markersize: float = 7,
+        label_offset: Tuple[float, float] = (0.03, 0.03),
     ):
         """Vẽ một điểm hệ số phản xạ phức Gamma trên đồ thị."""
         u = gamma.real
         v = gamma.imag
-        self.ax.plot(u, v, marker=marker, color=color, markersize=markersize, zorder=5)
+        self.ax.plot(u, v, marker=marker, color=color, markersize=markersize, zorder=6)
         if label:
             self.ax.text(
-                u + 0.03, v + 0.03, label,
-                fontsize=9, color=color, weight='bold', zorder=6
+                u + label_offset[0], v + label_offset[1], label,
+                fontsize=8.5, color=color, weight='bold', zorder=8,
+                bbox=dict(boxstyle='round,pad=0.12', facecolor='white', edgecolor='none', alpha=0.72),
             )
 
     def fill_stability_region(
@@ -150,13 +186,18 @@ class SmithChart:
         alpha: float = 0.15
     ):
         """Tô bóng miền bất ổn định (Unstable Region) có cắt gọn trong đĩa đơn vị Smith."""
-        from matplotlib.patches import Circle as MplCircle
+        from matplotlib.patches import Circle as MplCircle, PathPatch
+        from matplotlib.path import Path as MplPath
 
         if np.isinf(radius) or np.isnan(radius) or radius <= 0 or radius > 25.0:
             return
 
+        dist_origin = abs(center)
         unit_disk = MplCircle((0, 0), 1.0, transform=self.ax.transData)
         if not is_inside_stable:
+            # Miền bất ổn định nằm bên trong vòng tròn ổn định; bỏ qua nếu nằm hoàn toàn ngoài đĩa đơn vị
+            if dist_origin - radius >= 1.0:
+                return
             patch = MplCircle(
                 (center.real, center.imag),
                 radius,
@@ -171,17 +212,38 @@ class SmithChart:
             patch.set_clip_path(unit_disk)
             self.ax.add_patch(patch)
         else:
-            patch = MplCircle(
-                (center.real, center.imag),
-                radius,
-                facecolor='none',
+            # Miền ổn định nằm bên trong vòng tròn; phần bên ngoài vòng tròn là bất ổn định
+            if radius - dist_origin >= 1.0:
+                # Vòng tròn ổn định bao trọn toàn bộ đĩa đơn vị Smith -> không có miền bất ổn định bên trong
+                return
+            n_pts = 180
+            theta_ccw = np.linspace(0.0, 2.0 * np.pi, n_pts, endpoint=False)
+            theta_cw = np.linspace(2.0 * np.pi, 0.0, n_pts, endpoint=False)
+
+            outer_verts = np.column_stack([np.cos(theta_ccw), np.sin(theta_ccw)])
+            inner_verts = np.column_stack([
+                center.real + radius * np.cos(theta_cw),
+                center.imag + radius * np.sin(theta_cw),
+            ])
+            verts = np.vstack([outer_verts, outer_verts[0], inner_verts, inner_verts[0]])
+            codes = (
+                [MplPath.MOVETO]
+                + [MplPath.LINETO] * (n_pts - 1)
+                + [MplPath.CLOSEPOLY]
+                + [MplPath.MOVETO]
+                + [MplPath.LINETO] * (n_pts - 1)
+                + [MplPath.CLOSEPOLY]
+            )
+            compound_path = MplPath(verts, codes)
+            patch = PathPatch(
+                compound_path,
+                facecolor=color,
                 edgecolor=color,
-                alpha=min(0.6, alpha * 2.5),
+                alpha=alpha,
                 linestyle='--',
-                linewidth=1.3,
-                hatch='//',
+                linewidth=1.1,
                 zorder=2,
-                label="Ngoài vòng là bất ổn định"
+                label="Miền bất ổn định",
             )
             patch.set_clip_path(unit_disk)
             self.ax.add_patch(patch)

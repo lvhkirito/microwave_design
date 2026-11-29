@@ -86,6 +86,8 @@ def execute_core_dag(
     manual_gamma_l: Optional[complex] = None,
     matching_type: str = "single_stub",  # 'single_stub' or 'l_section'
     stub_type: str = "open",             # 'open' or 'short'
+    l_in_idx: int = 0,
+    l_out_idx: int = 0,
     er: float = 3.55,
     h_mm: float = 0.813,
     run_cosim: bool = True,
@@ -268,17 +270,20 @@ def execute_core_dag(
         )
     elif matching_type == "l_section":
         # Lưu ý: synthesize_l_section(Z_load) biến Z_load -> Z0, nên truyền conj(Z_target)
-        # để khi nhìn từ transistor ra 50 Ohm qua mạch sẽ thấy đúng Z_target!
+        # để khi nhìn từ transistor ra Z0 qua mạch sẽ thấy đúng Z_target!
         l_in_list = synthesize_l_section(np.conj(z_s), z0=z0, freq_hz=f0)
         l_out_list = synthesize_l_section(np.conj(z_l), z0=z0, freq_hz=f0)
-        l_in = l_in_list[0] if l_in_list else None
-        l_out = l_out_list[0] if l_out_list else None
+        in_idx_safe = min(max(0, int(l_in_idx)), len(l_in_list) - 1) if l_in_list else 0
+        out_idx_safe = min(max(0, int(l_out_idx)), len(l_out_list) - 1) if l_out_list else 0
+        l_in = l_in_list[in_idx_safe] if l_in_list else None
+        l_out = l_out_list[out_idx_safe] if l_out_list else None
         in_net = MatchingNetworkResult(
             type="l_section",
             gamma_target=chosen_gs,
             z_target=z_s,
             topology=l_in.topology if l_in else "none",
             l_section_result=l_in,
+            l_section_options=tuple(l_in_list),
         )
         out_net = MatchingNetworkResult(
             type="l_section",
@@ -286,8 +291,9 @@ def execute_core_dag(
             z_target=z_l,
             topology=l_out.topology if l_out else "none",
             l_section_result=l_out,
+            l_section_options=tuple(l_out_list),
         )
-        trace_match = f"MATCHING[l_section]: In={in_net.topology}, Out={out_net.topology}"
+        trace_match = f"MATCHING[l_section]: In={in_net.topology}#{in_idx_safe+1}, Out={out_net.topology}#{out_idx_safe+1}"
     else:
         raise ValueError(f"Loại mạch phối hợp không hợp lệ: {matching_type}")
 

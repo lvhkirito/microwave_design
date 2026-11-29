@@ -84,10 +84,17 @@ def test_state_frequency_interpolation():
     ts = TouchstoneParser(os.path.join(DATA_DIR, "pozar_ex12_3.s2p")).parse()
     s_data = SParameterData(frequencies=ts.frequencies, s_matrices=np.array(ts.s_matrices), z0=ts.z0)
 
-    # Interpolate at 3.5 GHz (halfway between 3.0 GHz and 4.0 GHz)
+    # Interpolate at 3.5 GHz (halfway between 3.0 GHz and 4.0 GHz) using polar RF interpolation
     s_interp = s_data.get_at_freq(3.5e9)
     s_3 = ts.s_matrices[0]
     s_4 = ts.s_matrices[1]
     assert not np.allclose(s_interp, s_3)
     assert not np.allclose(s_interp, s_4)
-    assert np.allclose(s_interp, 0.5 * (s_3 + s_4), atol=1e-12)
+    # Polar midpoint preserves magnitude & unwrapped phase smoothly
+    expected_polar = np.zeros((2, 2), dtype=complex)
+    for r in range(2):
+        for c in range(2):
+            m_mid = 0.5 * (abs(s_3[r, c]) + abs(s_4[r, c]))
+            angs = np.unwrap([np.angle(s_3[r, c]), np.angle(s_4[r, c])])
+            expected_polar[r, c] = m_mid * np.exp(1j * 0.5 * (angs[0] + angs[1]))
+    assert np.allclose(s_interp, expected_polar, atol=1e-12)

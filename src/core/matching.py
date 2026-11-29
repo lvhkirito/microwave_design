@@ -152,6 +152,24 @@ def synthesize_single_stub(
     )
 
 
+def _reactance_to_component(x_val: float, omega: float) -> Tuple[str, float]:
+    """Quy đổi điện kháng nối tiếp X (Ohm) thành phần tử thụ động L (H) hoặc C (F) dương."""
+    if abs(x_val) < 1e-12:
+        return ("L", 0.0)
+    if x_val > 0.0:
+        return ("L", float(x_val / omega))
+    return ("C", float(1.0 / (abs(x_val) * omega)))
+
+
+def _susceptance_to_component(b_val: float, omega: float) -> Tuple[str, float]:
+    """Quy đổi điện dẫn song song B (S) thành phần tử thụ động C (F) hoặc L (H) dương."""
+    if abs(b_val) < 1e-12:
+        return ("C", 0.0)
+    if b_val > 0.0:
+        return ("C", float(b_val / omega))
+    return ("L", float(1.0 / (abs(b_val) * omega)))
+
+
 def synthesize_l_section(
     z_load: complex,
     z0: float = 50.0,
@@ -159,47 +177,66 @@ def synthesize_l_section(
 ) -> List[LSectionResult]:
     """
     Tổng hợp mạch phối hợp trở kháng L-section (2 phần tử L và C tập trung).
-    Pozar Section 5.1 (pp. 222-228).
-    
+    Pozar Section 5.1 (pp. 222-228, Eqs. 5.3a-b, 5.6a-b).
+
     Phân loại dựa trên phần thực R_L:
-    - Nếu R_L > Z_0: Mạch gồm Shunt B nối song song trước, sau đó Series X nối tiếp.
-    - Nếu R_L < Z_0: Mạch gồm Series X nối tiếp trước, sau đó Shunt B nối song song.
+    - Nếu R_L == Z_0: chỉ cần phần tử nối tiếp X = -X_L (shunt hở mạch C = 0).
+    - Nếu R_L > Z_0: Mạch gồm Shunt B nối song song ở phía tải, sau đó Series X nối tiếp.
+    - Nếu R_L < Z_0: Mạch gồm Series X nối tiếp ở phía tải, sau đó Shunt B nối song song.
     """
     omega = 2.0 * np.pi * freq_hz
-    R_L = z_load.real
-    X_L = z_load.imag
+    R_L = float(np.real(z_load))
+    X_L = float(np.imag(z_load))
+
+    if R_L <= 0.0:
+        raise ValueError("Phần thực trở kháng tải R_L phải dương để phối hợp thụ động.")
 
     results: List[LSectionResult] = []
 
+    if abs(R_L - z0) <= 1e-9:
+        comp_series = _reactance_to_component(-X_L, omega)
+        results.append(LSectionResult(
+            topology="series_then_shunt",
+            comp1_type=comp_series[0],
+            comp1_value=float(comp_series[1]),
+            comp2_type="C",
+            comp2_value=0.0,
+            freq_hz=freq_hz,
+        ))
+        return results
+
     if R_L > z0:
-        # Tải nằm trong vòng tròn 1 + jx: Shunt B ở tải, Series X ở nguồn
-        B_sq = (R_L - z0) / (z0 * (R_L**2 + X_L**2))
-        if B_sq >= 0:
-            for sign_B in [1.0, -1.0]:
-                B = (X_L + sign_B * np.sqrt(R_L * (R_L**2 + X_L**2) / z0 - X_L**2)) / (R_L**2 + X_L**2)
-                X = 1.0 / B + (X_L * z0) / R_L - z0 / (B * R_L)
+        # Pozar Eqs. 5.3a & 5.3b: Shunt B ở tải, Series X ở nguồn
+        denom_z = R_L**2 + X_L**2
+        disc = max(0.0, (R_L / z0) * denom_z - R_L**2)
+        sqrt_disc = float(np.sqrt(disc))
+        for sign_B in [1.0, -1.0]:
+            B = (X_L + sign_B * sqrt_disc) / denom_z
+            if abs(B) < 1e-15:
+                continue
+            X = (1.0 / B) + (X_L * z0) / R_L - z0 / (B * R_L)
 
-                comp_shunt = ('C', B / omega) if B > 0 else ('L', -1.0 / (B * omega))
-                comp_series = ('L', X / omega) if X > 0 else ('C', -1.0 / (X * omega))
+            comp_shunt = _susceptance_to_component(B, omega)
+            comp_series = _reactance_to_component(X, omega)
 
-                results.append(LSectionResult(
-                    topology="shunt_then_series",
-                    comp1_type=comp_shunt[0],
-                    comp1_value=float(comp_shunt[1]),
-                    comp2_type=comp_series[0],
-                    comp2_value=float(comp_series[1]),
-                    freq_hz=freq_hz
-                ))
+            results.append(LSectionResult(
+                topology="shunt_then_series",
+                comp1_type=comp_shunt[0],
+                comp1_value=float(comp_shunt[1]),
+                comp2_type=comp_series[0],
+                comp2_value=float(comp_series[1]),
+                freq_hz=freq_hz
+            ))
     else:
-        # R_L < Z0: Series X ở tải, Shunt B ở nguồn
+        # Pozar Eqs. 5.6a & 5.6b: R_L < Z0 -> Series X ở tải, Shunt B ở nguồn
         term = (z0 - R_L) * R_L
-        if term >= 0:
+        if term >= 0.0:
             for sign_X in [1.0, -1.0]:
                 X = sign_X * np.sqrt(term) - X_L
                 B = sign_X * np.sqrt((z0 - R_L) / R_L) / z0
 
-                comp_series = ('L', X / omega) if X > 0 else ('C', -1.0 / (max(1e-12, abs(X)) * omega))
-                comp_shunt = ('C', B / omega) if B > 0 else ('L', -1.0 / (max(1e-12, abs(B)) * omega))
+                comp_series = _reactance_to_component(X, omega)
+                comp_shunt = _susceptance_to_component(B, omega)
 
                 results.append(LSectionResult(
                     topology="series_then_shunt",
@@ -228,6 +265,7 @@ class TradeoffResult:
     feasible: bool
     bilateral: bool
     note: str = ""
+    label: str = ""
 
 
 def _compute_noise_figure_db(
@@ -245,7 +283,7 @@ def _compute_noise_figure_db(
     return float(10.0 * np.log10(max(1.0, f_lin)))
 
 
-def optimize_gain_noise_vswr_tradeoff(
+def _evaluate_tradeoff_pools(
     S: np.ndarray,
     f_min_db: Optional[float] = None,
     gamma_opt: Optional[complex] = None,
@@ -254,16 +292,9 @@ def optimize_gain_noise_vswr_tradeoff(
     max_vswr_in: float = 2.0,
     max_vswr_out: float = 2.0,
     bilateral: bool = True,
-    n_angles: int = 36
-) -> TradeoffResult:
-    """
-    Bộ giải đề xuất (Gamma_S, Gamma_L) theo Cách A (Ràng buộc ngưỡng):
-    - Ràng buộc 1: Ổn định nguồn & tải (nếu K < 1 hoặc |Delta| >= 1, giữ khoảng an toàn).
-    - Ràng buộc 2: Hệ số nhiễu F <= max_nf_db (nếu có dữ liệu nhiễu).
-    - Ràng buộc 3: Tỷ số sóng đứng VSWR_in <= max_vswr_in và VSWR_out <= max_vswr_out.
-    - Mục tiêu: Cực đại hóa độ lợi chuyển đổi GT trong miền giao hợp lệ.
-    Hỗ trợ chuyển đổi giữa mô hình song hướng (bilateral=True) và đơn hướng (bilateral=False, S12=0).
-    """
+    n_angles: int = 36,
+) -> Tuple[List[TradeoffResult], List[Tuple[float, TradeoffResult]]]:
+    """Khảo sát lưới ứng viên ổn định, phân tách tập khả thi và tập fallback theo độ vi phạm."""
     from src.core.stability import calculate_stability
     from src.core.circles import calculate_noise_circle, calculate_input_output_vswr
     from src.core.power_gains import (
@@ -280,7 +311,6 @@ def optimize_gain_noise_vswr_tradeoff(
     stab = calculate_stability(S_model)
     has_noise = (f_min_db is not None) and (gamma_opt is not None) and (rn is not None)
 
-    # 1. Tạo tập ứng viên Gamma_S trong đĩa đơn vị
     candidates_gs: List[complex] = [0.0 + 0.0j]
 
     if stab.is_unconditionally_stable and abs(S_model[0, 1]) > 1e-12:
@@ -307,12 +337,10 @@ def optimize_gain_noise_vswr_tradeoff(
                     if abs(gs) < 0.97:
                         candidates_gs.append(gs)
 
-    # Bổ sung lưới cực toàn miền để không bỏ sót nghiệm khi VSWR hoặc ổn định giới hạn
     for r in (0.15, 0.30, 0.45, 0.60, 0.75, 0.88):
         for ang in angles[::2]:
             candidates_gs.append(r * np.exp(1j * ang))
 
-    # Lọc ứng viên nguồn ổn định
     valid_gs: List[complex] = []
     for gs in candidates_gs:
         if abs(gs) >= 0.98:
@@ -320,7 +348,7 @@ def optimize_gain_noise_vswr_tradeoff(
         if not stab.is_unconditionally_stable:
             if not stab.is_source_stable(gs):
                 continue
-            if abs(gs - stab.CS) - stab.RS < 0.02 and abs(abs(gs - stab.CS) - stab.RS) < 0.02:
+            if np.isfinite(stab.RS) and abs(abs(gs - stab.CS) - stab.RS) < 0.02:
                 continue
         if has_noise and max_nf_db is not None:
             nf_val = _compute_noise_figure_db(gs, f_min_db, gamma_opt, float(rn))
@@ -329,12 +357,10 @@ def optimize_gain_noise_vswr_tradeoff(
         valid_gs.append(gs)
 
     if not valid_gs:
-        # Không có điểm thỏa F <= max_nf_db & ổn định: giữ lại ít nhất một vài ứng viên ổn định để fallback
         valid_gs = [g for g in candidates_gs if abs(g) < 0.95 and stab.is_source_stable(g)] or [0.0 + 0.0j]
 
-    # 2. Với mỗi Gamma_S hợp lệ, xác định các ứng viên Gamma_L tốt nhất
-    best_feasible: Optional[TradeoffResult] = None
-    best_fallback: Optional[Tuple[float, TradeoffResult]] = None
+    feasible_pool: List[TradeoffResult] = []
+    fallback_pool: List[Tuple[float, TradeoffResult]] = []
 
     s11, s12, s21, s22 = S_model[0, 0], S_model[0, 1], S_model[1, 0], S_model[1, 1]
 
@@ -349,7 +375,6 @@ def optimize_gain_noise_vswr_tradeoff(
         gl_opt_out = np.conj(gamma_out)
         gl_candidates = [gl_opt_out]
 
-        # Nếu gl_opt_out vi phạm ổn định tải hoặc VSWR_in khi có hồi tiếp S12, mở rộng vòng tìm quanh gl_opt_out
         if not stab.is_load_stable(gl_opt_out) or abs(s12) > 1e-6:
             for rad in (0.15, 0.30, 0.50):
                 for ang in angles[::3]:
@@ -361,6 +386,8 @@ def optimize_gain_noise_vswr_tradeoff(
 
         for gl in gl_candidates:
             if abs(gl) >= 0.98 or not stab.is_load_stable(gl):
+                continue
+            if not stab.is_unconditionally_stable and np.isfinite(stab.RL) and abs(abs(gl - stab.CL) - stab.RL) < 0.02:
                 continue
 
             v_in, v_out = calculate_input_output_vswr(S_model, gs, gl, bilateral=True)
@@ -377,6 +404,18 @@ def optimize_gain_noise_vswr_tradeoff(
             vswr_ok = (v_in <= max_vswr_in + 1e-4) and (v_out <= max_vswr_out + 1e-4)
             is_ok = nf_ok and vswr_ok
 
+            if is_ok:
+                note = "Đạt toàn bộ ràng buộc Mode A"
+            else:
+                viol = []
+                if has_noise and max_nf_db is not None and nf_cur is not None and nf_cur > max_nf_db + 1e-4:
+                    viol.append(f"F vượt {nf_cur - max_nf_db:+.2f} dB")
+                if v_in > max_vswr_in + 1e-4:
+                    viol.append(f"VSWR_in vượt {v_in - max_vswr_in:+.2f}")
+                if v_out > max_vswr_out + 1e-4:
+                    viol.append(f"VSWR_out vượt {v_out - max_vswr_out:+.2f}")
+                note = "Chưa đạt ngưỡng (" + ", ".join(viol) + ")" if viol else "Không tồn tại điểm thỏa đồng thời mọi ngưỡng"
+
             candidate_res = TradeoffResult(
                 gamma_s=complex(gs),
                 gamma_l=complex(gl),
@@ -389,25 +428,71 @@ def optimize_gain_noise_vswr_tradeoff(
                 vswr_out=float(v_out),
                 feasible=is_ok,
                 bilateral=bilateral,
-                note="Đạt toàn bộ ràng buộc Mode A" if is_ok else "Không tồn tại điểm thỏa đồng thời mọi ngưỡng",
+                note=note,
             )
 
             if is_ok:
-                if best_feasible is None or gt_db > best_feasible.gt_db:
-                    best_feasible = candidate_res
+                feasible_pool.append(candidate_res)
             else:
                 penalty = max(0.0, v_in - max_vswr_in) + max(0.0, v_out - max_vswr_out)
                 if has_noise and max_nf_db is not None and nf_cur is not None:
                     penalty += 2.0 * max(0.0, nf_cur - max_nf_db)
-                if best_fallback is None or penalty < best_fallback[0]:
-                    best_fallback = (penalty, candidate_res)
+                fallback_pool.append((penalty, candidate_res))
 
-    if best_feasible is not None:
-        return best_feasible
-    if best_fallback is not None:
-        return best_fallback[1]
+    return feasible_pool, fallback_pool
 
-    # Fallback an toàn tuyệt đối tại 50 Ohm
+
+def optimize_gain_noise_vswr_tradeoff(
+    S: np.ndarray,
+    f_min_db: Optional[float] = None,
+    gamma_opt: Optional[complex] = None,
+    rn: Optional[float] = None,
+    max_nf_db: Optional[float] = None,
+    max_vswr_in: float = 2.0,
+    max_vswr_out: float = 2.0,
+    bilateral: bool = True,
+    n_angles: int = 36
+) -> TradeoffResult:
+    """
+    Bộ giải đề xuất (Gamma_S, Gamma_L) theo Cách A (Ràng buộc ngưỡng):
+    - Ràng buộc 1: Ổn định nguồn & tải (nếu K < 1 hoặc |Delta| >= 1, giữ khoảng an toàn).
+    - Ràng buộc 2: Hệ số nhiễu F <= max_nf_db (nếu có dữ liệu nhiễu).
+    - Ràng buộc 3: Tỷ số sóng đứng VSWR_in <= max_vswr_in và VSWR_out <= max_vswr_out.
+    - Mục tiêu: Cực đại hóa độ lợi chuyển đổi GT trong miền giao hợp lệ.
+    """
+    from src.core.circles import calculate_input_output_vswr
+    from src.core.power_gains import (
+        calculate_transducer_gain,
+        calculate_available_gain,
+        calculate_operating_gain,
+        calculate_unilateral_transducer_gain,
+    )
+
+    feasible_pool, fallback_pool = _evaluate_tradeoff_pools(
+        S=S,
+        f_min_db=f_min_db,
+        gamma_opt=gamma_opt,
+        rn=rn,
+        max_nf_db=max_nf_db,
+        max_vswr_in=max_vswr_in,
+        max_vswr_out=max_vswr_out,
+        bilateral=bilateral,
+        n_angles=n_angles,
+    )
+
+    if feasible_pool:
+        best = max(feasible_pool, key=lambda c: c.gt_db)
+        best.label = "Tối đa Độ lợi (Max GT)"
+        return best
+    if fallback_pool:
+        best_fb = min(fallback_pool, key=lambda item: item[0])[1]
+        best_fb.label = "Gần đạt ngưỡng nhất"
+        return best_fb
+
+    S_model = np.array(S, dtype=complex).copy()
+    if not bilateral:
+        S_model[0, 1] = 0.0 + 0.0j
+    has_noise = (f_min_db is not None) and (gamma_opt is not None) and (rn is not None)
     v_in, v_out = calculate_input_output_vswr(S_model, 0.0j, 0.0j, bilateral=True)
     nf_cur = _compute_noise_figure_db(0.0j, f_min_db, gamma_opt, float(rn)) if has_noise else None
     return TradeoffResult(
@@ -423,5 +508,133 @@ def optimize_gain_noise_vswr_tradeoff(
         feasible=False,
         bilateral=bilateral,
         note="Fallback tại điểm gốc 50 Ohm",
+        label="Fallback 50 Ohm",
     )
+
+
+def suggest_tradeoff_candidates(
+    S: np.ndarray,
+    f_min_db: Optional[float] = None,
+    gamma_opt: Optional[complex] = None,
+    rn: Optional[float] = None,
+    max_nf_db: Optional[float] = None,
+    max_vswr_in: float = 2.0,
+    max_vswr_out: float = 2.0,
+    bilateral: bool = True,
+    n_angles: int = 36,
+    max_candidates: int = 7,
+) -> List[TradeoffResult]:
+    """
+    Đề xuất một dải phương án đánh đổi khả thi trên biên Pareto (Gain - Noise - VSWR)
+    để người dùng xem bảng so sánh và tự chọn phương án phù hợp trước bước tổng hợp mạch.
+    Nếu ngưỡng quá chặt (feasible_pool rỗng), trả về top các điểm gần đạt ngưỡng nhất.
+    """
+    feasible_pool, fallback_pool = _evaluate_tradeoff_pools(
+        S=S,
+        f_min_db=f_min_db,
+        gamma_opt=gamma_opt,
+        rn=rn,
+        max_nf_db=max_nf_db,
+        max_vswr_in=max_vswr_in,
+        max_vswr_out=max_vswr_out,
+        bilateral=bilateral,
+        n_angles=n_angles,
+    )
+
+    def _is_distinct(cand: TradeoffResult, chosen: List[TradeoffResult], min_dist: float = 0.045) -> bool:
+        for ex in chosen:
+            if (abs(cand.gamma_s - ex.gamma_s) + abs(cand.gamma_l - ex.gamma_l)) < min_dist:
+                return False
+        return True
+
+    def _clone_with_label(c: TradeoffResult, label: str) -> TradeoffResult:
+        return TradeoffResult(
+            gamma_s=c.gamma_s,
+            gamma_l=c.gamma_l,
+            gt_db=c.gt_db,
+            ga_db=c.ga_db,
+            gp_db=c.gp_db,
+            gtu_db=c.gtu_db,
+            nf_db=c.nf_db,
+            vswr_in=c.vswr_in,
+            vswr_out=c.vswr_out,
+            feasible=c.feasible,
+            bilateral=c.bilateral,
+            note=c.note,
+            label=label,
+        )
+
+    if feasible_pool:
+        has_noise = feasible_pool[0].nf_db is not None
+        gt_vals = np.array([c.gt_db for c in feasible_pool], dtype=float)
+        vswr_vals = np.array([max(c.vswr_in, c.vswr_out) for c in feasible_pool], dtype=float)
+        gt_min, gt_max = float(np.min(gt_vals)), float(np.max(gt_vals))
+        v_min, v_max = float(np.min(vswr_vals)), float(np.max(vswr_vals))
+
+        if has_noise:
+            nf_vals = np.array([c.nf_db for c in feasible_pool], dtype=float)
+            nf_min, nf_max = float(np.min(nf_vals)), float(np.max(nf_vals))
+        else:
+            nf_min, nf_max = 0.0, 0.0
+
+        def _balanced_score(c: TradeoffResult) -> float:
+            s_gt = (c.gt_db - gt_min) / max(1e-6, gt_max - gt_min)
+            s_v = 1.0 - (max(c.vswr_in, c.vswr_out) - v_min) / max(1e-6, v_max - v_min)
+            if has_noise and c.nf_db is not None:
+                s_nf = 1.0 - (c.nf_db - nf_min) / max(1e-6, nf_max - nf_min)
+                return 0.40 * s_gt + 0.35 * s_nf + 0.25 * s_v
+            return 0.55 * s_gt + 0.45 * s_v
+
+        selected: List[TradeoffResult] = []
+
+        # 1. Cân bằng (đặt lên đầu làm đề xuất mặc định thân thiện)
+        best_bal = max(feasible_pool, key=_balanced_score)
+        selected.append(_clone_with_label(best_bal, "Cân bằng (Gain - Noise - VSWR)"))
+
+        # 2. Tối đa độ lợi GT
+        best_gt = max(feasible_pool, key=lambda c: c.gt_db)
+        if _is_distinct(best_gt, selected):
+            selected.append(_clone_with_label(best_gt, "Ưu tiên Độ lợi cao nhất (Max GT)"))
+
+        # 3. Ưu tiên nhiễu thấp nhất (nếu có Noise)
+        if has_noise:
+            best_nf = min(feasible_pool, key=lambda c: (c.nf_db if c.nf_db is not None else 999.0, -c.gt_db))
+            if _is_distinct(best_nf, selected):
+                selected.append(_clone_with_label(best_nf, "Ưu tiên Nhiễu thấp nhất (Min F)"))
+
+        # 4. Ưu tiên phối hợp VSWR tốt nhất
+        best_vswr = min(feasible_pool, key=lambda c: (max(c.vswr_in, c.vswr_out), c.vswr_in + c.vswr_out, -c.gt_db))
+        if _is_distinct(best_vswr, selected):
+            selected.append(_clone_with_label(best_vswr, "Ưu tiên Phối hợp tốt nhất (Min VSWR)"))
+
+        # 5. Bổ sung các điểm đánh đổi trung gian trải đều theo dải GT
+        sorted_by_gt = sorted(feasible_pool, key=lambda c: c.gt_db, reverse=True)
+        extra_idx = 1
+        for cand in sorted_by_gt:
+            if len(selected) >= max_candidates:
+                break
+            if _is_distinct(cand, selected, min_dist=0.07):
+                selected.append(_clone_with_label(cand, f"Đánh đổi trung gian #{extra_idx}"))
+                extra_idx += 1
+
+        return selected
+
+    # Không có điểm thỏa đồng thời mọi ngưỡng -> trả về top điểm gần đạt nhất
+    if fallback_pool:
+        fallback_sorted = sorted(fallback_pool, key=lambda item: (item[0], -item[1].gt_db))
+        selected_fb: List[TradeoffResult] = []
+        for idx, (_, cand) in enumerate(fallback_sorted):
+            if len(selected_fb) >= min(5, max_candidates):
+                break
+            if _is_distinct(cand, selected_fb, min_dist=0.05):
+                tag = "Gần đạt ngưỡng nhất" if not selected_fb else f"Phương án gần đạt #{len(selected_fb) + 1}"
+                selected_fb.append(_clone_with_label(cand, tag))
+        if selected_fb:
+            return selected_fb
+
+    return [optimize_gain_noise_vswr_tradeoff(
+        S=S, f_min_db=f_min_db, gamma_opt=gamma_opt, rn=rn,
+        max_nf_db=max_nf_db, max_vswr_in=max_vswr_in, max_vswr_out=max_vswr_out,
+        bilateral=bilateral, n_angles=n_angles,
+    )]
 

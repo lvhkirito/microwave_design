@@ -2,21 +2,23 @@
 Streamlit Web Application: Microwave Amplifier Design Studio (Đề tài 9 - Core Pipeline).
 100% Pure Python, NumPy, SciPy & Matplotlib (Zero scikit-rf imports in src/ or app.py).
 
-Luồng xử lý cốt lõi (Dataflow DAG):
-  1. Nạp dữ liệu (.s2p, nhập tay [S]/Noise, hoặc Presets Pozar / BFP420 / HXTR6102)
-  2. Rút gọn SFG Mason (Steps A -> D) & 4 Độ lợi công suất (GT, GA, GP, GTU, U)
-  3. Phân tích Ổn định (K, Delta, mu, mu', Vòng tròn CS/RS, CL/RL)
-  4. Đồ thị Smith tự dựng & Đề xuất (Gamma_S, Gamma_L) theo Cách A (Gain - Noise - VSWR)
-     hoặc Phối hợp liên hợp / Chọn tay, hỗ trợ Đơn hướng <-> Song hướng
-  5. Tổng hợp Mạch phối hợp (Single-Stub Open/Short & L-Section LC + Kích thước vi dải mm)
-  6. Mô phỏng khép kín (ABCD Co-Sim) & Kiểm chứng / Xuất Qucs-S cho Single-Stub
+Luồng thiết kế chuẩn 4 bước (nhân quả, tối ưu UX cho kỹ sư vi ba):
+  - Sidebar (Bước 0): Nạp linh kiện (.s2p / Presets / Nhập tay [S] + Noise) & chọn tần số f0.
+  - Tab 1: Phân tích [S]/Noise, Khảo sát Ổn định (K, |Δ|, μ, μ', CS/RS, CL/RL),
+           Hệ số U -> Chọn mô hình Song hướng / Đơn hướng, Rút gọn SFG Mason & 4 độ lợi.
+  - Tab 2: Đồ thị Smith kép (đầy đủ họ vòng tròn + nhãn trực tiếp) & Đề xuất dải phương án
+           khả thi (Pareto: Gain - Noise - VSWR) / Liên hợp / Chọn tay (ΓS, ΓL).
+  - Tab 3: Tổng hợp mạch phối hợp (Single-Stub Open/Short & L-Section LC chọn nghiệm 1/2),
+           tính kích thước vi dải (mm) & vẽ sơ đồ mạch trực quan.
+  - Tab 4: Mô phỏng khép kín (ABCD Co-Sim), chạy trực tiếp Qucs-S (qucsator_rf) cho cả
+           Single-Stub & L-Section, bảng đối chiếu sai số tại f0 và xuất .sch / .net / .s2p.
 """
 
 import os
 import sys
 import shutil
 import tempfile
-from typing import Optional
+from typing import List, Optional, Tuple
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
@@ -25,8 +27,15 @@ if current_dir not in sys.path:
 import streamlit as st
 import numpy as np
 
-from src.io.s2p_parser import TouchstoneParser
+from src.io.s2p_parser import TouchstoneParser, TouchstoneData
 from src.core.device import RFDevice
+from src.core.stability import calculate_stability
+from src.core.power_gains import (
+    calculate_unilateral_gains,
+    calculate_unilateral_figure_of_merit,
+    calculate_available_gain,
+    calculate_operating_gain,
+)
 from src.core.circles import (
     calculate_unilateral_gain_circles,
     calculate_operating_gain_circle,
@@ -34,12 +43,21 @@ from src.core.circles import (
     calculate_noise_circle,
     calculate_vswr_circle,
 )
-from src.core.power_gains import calculate_unilateral_gains
+from src.core.matching import (
+    calculate_conjugate_match,
+    suggest_tradeoff_candidates,
+    synthesize_l_section,
+)
 from src.core.cosim import (
+    run_single_stub_cosim,
+    run_l_section_cosim,
     generate_qucss_single_stub_netlist,
     generate_qucss_single_stub_schematic,
+    generate_qucss_l_section_netlist,
+    generate_qucss_l_section_schematic,
     run_qucss_simulation,
     export_cosim_s2p_string,
+    verify_broadband_stability,
 )
 from src.pipeline.dag_engine import execute_core_dag
 from src.viz.plotters import (
@@ -47,6 +65,7 @@ from src.viz.plotters import (
     create_frequency_response_figure,
     create_cosim_frequency_response_figure,
     create_cosim_vswr_figure,
+    create_matching_schematic_figure,
 )
 
 
@@ -89,16 +108,43 @@ def _device_to_s2p_text(dev: RFDevice) -> str:
     return "\n".join(lines) + "\n"
 
 
-st.title("📡 Bộ Công Cụ Thiết Kế Khuếch Đại Vi Ba Trên Đồ Thị Smith (Đề Tài 9)")
-st.caption("Kiến trúc Dataflow DAG thuần Python/NumPy/Matplotlib | Kiểm chứng Pozar, scikit-rf & Qucs-S")
+def _fmt_polar(z: complex, mag_digits: int = 4, ang_digits: int = 1) -> str:
+    if not np.isfinite(z):
+        return "∞"
+    return f"{abs(z):.{mag_digits}f} ∠ {np.degrees(np.angle(z)):.{ang_digits}f}°"
+
+
+def _fmt_lc_label(ctype: str, value: float) -> str:
+    if value <= 1e-18:
+        return "Nối thẳng (0 H)" if ctype == "L" else "Hở mạch (0 F)"
+    return f"{value*1e9:.3f} nH" if ctype == "L" else f"{value*1e12:.3f} pF"
+
+
+def _init_manual_gamma_state():
+    st.session_state.setdefault("manual_gs_mag", 0.50)
+    st.session_state.setdefault("manual_gs_ang", 110.0)
+    st.session_state.setdefault("manual_gl_mag", 0.59)
+    st.session_state.setdefault("manual_gl_ang", 72.0)
+
+
+_init_manual_gamma_state()
 
 # ==============================================================================
-# SIDEBAR: NGUỒN DỮ LIỆU & CẤU HÌNH LUỒNG CỐT LÕI
+# HEADER & LỘ TRÌNH 4 BƯỚC TRỰC QUAN
 # ==============================================================================
-st.sidebar.header("1. Nguồn Dữ Liệu Linh Kiện")
+st.title("📡 Bộ Công Cụ Thiết Kế Khuếch Đại Vi Ba Trên Đồ Thị Smith")
+
+# Chỗ đặt trước cho thanh KPI tổng quan (cập nhật ngay sau khi có DesignState, không trễ 1 nhịp)
+kpi_container = st.container()
+
+# ==============================================================================
+# SIDEBAR (GIAI ĐOẠN 0): CHỈ NẠP DỮ LIỆU LINH KIỆN & CHỌN TẦN SỐ f0
+# ==============================================================================
+st.sidebar.header("Bước 0: Nguồn Linh Kiện & Tần Số")
 input_mode = st.sidebar.radio(
     "Phương thức nhập:",
-    ["Presets (Pozar / BFP420 / HXTR6102)", "Tải file Touchstone (.s2p)", "Nhập tay thông số [S]"]
+    ["Presets (Pozar / BFP420 / HXTR6102)", "Tải file Touchstone (.s2p)", "Nhập tay thông số [S]"],
+    help="Chọn dữ liệu chuẩn trong thư viện, tải file .s2p thực tế, hoặc nhập tay ma trận [S] bất kỳ.",
 )
 
 device: Optional[RFDevice] = None
@@ -130,23 +176,23 @@ elif input_mode == "Tải file Touchstone (.s2p)":
 else:
     dev_name = st.sidebar.text_input("Tên linh kiện:", value="Custom Transistor")
     f_ghz_in = st.sidebar.number_input("Tần số f0 (GHz):", value=4.0, min_value=0.01, max_value=100.0, step=0.1)
-    z0_in = st.sidebar.number_input("Trở kháng Z0 (Ω):", value=50.0, min_value=1.0, max_value=1000.0, step=5.0)
+    z0_in = st.sidebar.number_input("Trở kháng chuẩn Z0 (Ω):", value=50.0, min_value=1.0, max_value=1000.0, step=5.0)
     fmt_choice = st.sidebar.selectbox("Định dạng S:", ["MA (Biên độ, Góc °)", "DB (dB, Góc °)", "RI (Thực, Ảo)"])
     fmt_key = "MA" if "MA" in fmt_choice else ("DB" if "DB" in fmt_choice else "RI")
 
     c1, c2 = st.sidebar.columns(2)
     with c1:
-        s11_a = st.number_input("S11 (1):", value=0.75, format="%.4f")
-        s21_a = st.number_input("S21 (1):", value=2.50, format="%.4f")
-        s12_a = st.number_input("S12 (1):", value=0.00, format="%.4f")
-        s22_a = st.number_input("S22 (1):", value=0.60, format="%.4f")
+        s11_a = st.number_input("S11 (1):", value=0.60, format="%.4f")
+        s21_a = st.number_input("S21 (1):", value=1.90, format="%.4f")
+        s12_a = st.number_input("S12 (1):", value=0.05, format="%.4f")
+        s22_a = st.number_input("S22 (1):", value=0.50, format="%.4f")
     with c2:
-        s11_b = st.number_input("S11 (2):", value=-120.0, format="%.2f")
-        s21_b = st.number_input("S21 (2):", value=80.0, format="%.2f")
-        s12_b = st.number_input("S12 (2):", value=0.0, format="%.2f")
-        s22_b = st.number_input("S22 (2):", value=-100.0, format="%.2f")
+        s11_b = st.number_input("S11 (2):", value=-60.0, format="%.2f")
+        s21_b = st.number_input("S21 (2):", value=81.0, format="%.2f")
+        s12_b = st.number_input("S12 (2):", value=26.0, format="%.2f")
+        s22_b = st.number_input("S22 (2):", value=-60.0, format="%.2f")
 
-    has_noise_manual = st.sidebar.checkbox("Nhập tham số nhiễu (Noise)", value=False)
+    has_noise_manual = st.sidebar.checkbox("Bổ sung tham số nhiễu (Noise)", value=False)
     if has_noise_manual:
         nc1, nc2 = st.sidebar.columns(2)
         with nc1:
@@ -174,14 +220,18 @@ else:
     s2p_filename_active = "manual_device.s2p"
 
 if device is None:
-    st.info("Vui lòng chọn hoặc tải lên dữ liệu linh kiện để bắt đầu.")
+    st.info("Vui lòng chọn preset, tải file `.s2p`, hoặc nhập tay thông số `[S]` ở thanh bên trái để bắt đầu.")
     st.stop()
 
-# Tần số khảo sát (cho phép chọn điểm có sẵn hoặc nhập tự do trong dải để nội suy)
-st.sidebar.header("2. Tần Số & Mô Hình Phân Tích")
+st.sidebar.markdown("---")
+st.sidebar.subheader("Tần Số Công Tác")
 freq_list_ghz = [float(f / 1e9) for f in device.frequencies]
 if len(freq_list_ghz) > 1:
-    use_interp_freq = st.sidebar.checkbox("Nội suy tần số tùy ý", value=False)
+    use_interp_freq = st.sidebar.checkbox(
+        "Nội suy tần số tự do",
+        value=False,
+        help="Cho phép chọn bất kỳ tần số nào nằm giữa các điểm đo trong file .s2p.",
+    )
     if use_interp_freq:
         f0_ghz = st.sidebar.slider(
             "Tần số f0 (GHz):",
@@ -199,177 +249,124 @@ if len(freq_list_ghz) > 1:
         f0_ghz = st.sidebar.selectbox("Tần số f0 (GHz):", freq_list_ghz, index=default_idx)
 else:
     f0_ghz = freq_list_ghz[0]
-    st.sidebar.write(f"Tần số đơn điểm: `{f0_ghz:.3f} GHz`")
+    st.sidebar.write(f"Tần số đơn điểm: `{f0_ghz:.3f} GHz` | $Z_0 = {device.z0:g}\\,\\Omega$")
 
 f0_hz = f0_ghz * 1e9
 
-model_choice = st.sidebar.radio(
-    "Chế độ mô hình (Model):",
-    ["Song hướng (Bilateral: S12 ≠ 0)", "Đơn hướng (Unilateral: S12 = 0)"],
-    index=0,
-)
-bilateral_mode = "Bilateral" in model_choice
+# Chỗ đặt trước cho bảng tóm tắt cấu hình đang chạy ở cuối Sidebar
+st.sidebar.markdown("---")
+sidebar_summary = st.sidebar.container()
+
+# Dữ liệu thô tại f0 (dùng cho Tab 1 trước khi chọn mô hình)
+s_raw_f0, _ = device.get_parameters_at_frequency(f0_hz)
+noise_f0 = device.get_noise_at_freq(f0_hz)
+stab_raw = calculate_stability(s_raw_f0)
+u_raw = calculate_unilateral_figure_of_merit(s_raw_f0)
 
 # ==============================================================================
-# SIDEBAR: CHẾ ĐỘ ĐỀ XUẤT (ΓS, ΓL) - CÁCH A & CHỌN TAY
-# ==============================================================================
-st.sidebar.header("3. Đề Xuất (ΓS, ΓL) & Phối Hợp")
-design_choice = st.sidebar.radio(
-    "Phương pháp chọn điểm làm việc:",
-    [
-        "Phối hợp liên hợp cực đại (Conjugate Match)",
-        "Cách A: Đánh đổi Gain - Noise - VSWR",
-        "Chọn tay (Manual ΓS, ΓL -> Simulator)",
-    ],
-    index=0,
-)
-
-max_nf_db: Optional[float] = None
-max_vswr_in: float = 2.0
-max_vswr_out: float = 1.5
-manual_gs: Optional[complex] = None
-manual_gl: Optional[complex] = None
-
-if "Conjugate" in design_choice:
-    design_mode = "conjugate"
-elif "Cách A" in design_choice:
-    design_mode = "tradeoff"
-    if device.has_noise and device.noise_data:
-        fmin_at_f0 = device.get_noise_at_freq(f0_hz).fmin_db
-        max_nf_db = st.sidebar.slider(
-            "Ngưỡng nhiễu tối đa F_max (dB):",
-            min_value=float(round(fmin_at_f0, 2)),
-            max_value=float(round(fmin_at_f0 + 3.0, 2)),
-            value=float(round(fmin_at_f0 + 0.4, 2)),
-            step=0.05,
-        )
-    else:
-        st.sidebar.caption("ℹ️ Linh kiện chưa có khối Noise -> tối ưu theo Gain & VSWR.")
-    max_vswr_in = st.sidebar.slider("Ngưỡng VSWR_in tối đa:", 1.05, 5.0, 2.0, step=0.05)
-    max_vswr_out = st.sidebar.slider("Ngưỡng VSWR_out tối đa:", 1.05, 5.0, 1.5, step=0.05)
-else:
-    design_mode = "manual"
-    mc1, mc2 = st.sidebar.columns(2)
-    with mc1:
-        gs_mag = st.slider("|ΓS|", 0.0, 0.95, 0.50, step=0.01)
-        gl_mag = st.slider("|ΓL|", 0.0, 0.95, 0.59, step=0.01)
-    with mc2:
-        gs_ang = st.slider("∠ΓS (°)", -180.0, 180.0, 110.0, step=1.0)
-        gl_ang = st.slider("∠ΓL (°)", -180.0, 180.0, 72.0, step=1.0)
-    manual_gs = gs_mag * np.exp(1j * np.radians(gs_ang))
-    manual_gl = gl_mag * np.exp(1j * np.radians(gl_ang))
-
-matching_choice = st.sidebar.selectbox(
-    "Kiểu mạch phối hợp:",
-    ["Single-Stub Dây Chêm Hở (Open)", "Single-Stub Dây Chêm Ngắn (Short)", "L-Section (L-C tập trung)"],
-)
-if "Open" in matching_choice:
-    matching_type, stub_type = "single_stub", "open"
-elif "Short" in matching_choice:
-    matching_type, stub_type = "single_stub", "short"
-else:
-    matching_type, stub_type = "l_section", "open"
-
-sub_choice = st.sidebar.selectbox(
-    "Phiến đế vi dải (Microstrip):",
-    ["Rogers RO4003C (εr=3.55, h=0.813mm)", "FR-4 (εr=4.4, h=1.6mm)", "Rogers RO4350B (εr=3.66, h=0.508mm)", "Tùy chỉnh"],
-)
-if "RO4003C" in sub_choice:
-    er_val, h_val = 3.55, 0.813
-elif "FR-4" in sub_choice:
-    er_val, h_val = 4.4, 1.6
-elif "RO4350B" in sub_choice:
-    er_val, h_val = 3.66, 0.508
-else:
-    er_val = st.sidebar.number_input("εr:", value=3.55, min_value=1.0, step=0.05)
-    h_val = st.sidebar.number_input("Độ dày h (mm):", value=0.813, min_value=0.05, step=0.05)
-
-# ==============================================================================
-# THỰC THI CORE DATAFLOW DAG PIPELINE
-# ==============================================================================
-state = execute_core_dag(
-    device=device,
-    target_freq_hz=f0_hz,
-    design_mode=design_mode,
-    bilateral=bilateral_mode,
-    max_nf_db=max_nf_db,
-    max_vswr_in=max_vswr_in,
-    max_vswr_out=max_vswr_out,
-    manual_gamma_s=manual_gs,
-    manual_gamma_l=manual_gl,
-    matching_type=matching_type,
-    stub_type=stub_type,
-    er=er_val,
-    h_mm=h_val,
-    run_cosim=True,
-)
-
-for warn_msg in state.warnings:
-    st.warning(f"⚠️ {warn_msg}")
-
-# Thanh KPI tổng quan
-stab = state.stability
-k1, k2, k3, k4, k5, k6 = st.columns(6)
-k1.metric("Rollett K", f"{stab.K:.4f}" if np.isfinite(stab.K) else "∞")
-k2.metric("|Δ|", f"{abs(stab.delta):.4f}")
-k3.metric("Edwards-Sinsky μ", f"{stab.mu:.4f}")
-k4.metric("Độ lợi GT", f"{state.achieved_gt_db:.2f} dB")
-k5.metric("VSWR_in / VSWR_out", f"{state.vswr_in:.2f} / {state.vswr_out:.2f}")
-k6.metric(
-    "Hệ số nhiễu F",
-    f"{state.achieved_nf_db:.2f} dB" if state.achieved_nf_db is not None else "N/A",
-)
-
-# ==============================================================================
-# 4 TABS CỐT LÕI
+# 4 TABS THEO ĐÚNG TRÌNH TỰ THIẾT KẾ NHÂN QUẢ
 # ==============================================================================
 tab1, tab2, tab3, tab4 = st.tabs([
-    "1. 🕸️ SFG Mason & Ổn Định",
-    "2. 🎯 Đồ Thị Smith & Đánh Đổi",
-    "3. 🔧 Mạch Phối Hợp & Vi Dải",
+    "1. 🕸️ Linh Kiện, Ổn Định & SFG Mason",
+    "2. 🎯 Đồ Thị Smith & Đề Xuất (ΓS, ΓL)",
+    "3. 🔧 Tổng Hợp Mạch & Sơ Đồ",
     "4. 📊 Co-Simulation & Qucs-S",
 ])
 
-# --- TAB 1: SFG MASON & STABILITY ---
+# ==============================================================================
+# TAB 1: KHẢO SÁT LINH KIỆN, ỔN ĐỊNH, CHỌN MÔ HÌNH & RÚT GỌN SFG MASON
+# ==============================================================================
 with tab1:
-    st.subheader("Rút Gọn Đồ Thị Dòng Tín Hiệu (Mason's Rule Steps A → D) & Độ Ổn Định")
-    sfg = state.sfg_breakdown
-    c_left, c_right = st.columns(2)
+    st.info(
+        f"**Bước 1 — Khảo sát đặc tính linh kiện `{device.name}` tại $f_0 = {f0_ghz:.3f}$ GHz, $Z_0 = {device.z0:g}\\,\\Omega$:** "
+        "Kiểm tra bảng `[S]` & Noise, đánh giá độ ổn định ($K, |\\Delta|, \\mu$) và hệ số đơn hướng $U$ "
+        "để quyết định dùng mô hình **Song hướng** hay **Đơn hướng** trước khi chọn $(\\Gamma_S, \\Gamma_L)$ ở Tab 2."
+    )
 
-    with c_left:
-        st.markdown("**Bước A–D (Pozar 4.5 & 12.1):**")
-        sb = sfg["step_b"]
-        sc = sfg["step_c"]
-        sd = sfg["step_d"]
-        st.write(f"- Nút sóng: `{', '.join(sfg['step_a_nodes'])}`")
-        st.write(f"- Đường tiến $P_1 = S_{{21}}$: `{abs(sb['p1']):.4f} ∠ {np.degrees(np.angle(sb['p1'])):.1f}°`")
-        st.write(f"- Vòng lặp đơn $L_1, L_2, L_3$: `|L1|={abs(sb['l1']):.4f}`, `|L2|={abs(sb['l2']):.4f}`, `|L3|={abs(sb['l3']):.4f}`")
-        st.write(f"- Định thức $\\Delta$: `{abs(sc['delta']):.4f} ∠ {np.degrees(np.angle(sc['delta'])):.1f}°`")
-        st.write(f"- $\\Gamma_{{\\text{{in}}}}$: `{abs(sd['gamma_in']):.4f} ∠ {np.degrees(np.angle(sd['gamma_in'])):.1f}°`")
-        st.write(f"- $\\Gamma_{{\\text{{out}}}}$: `{abs(sd['gamma_out']):.4f} ∠ {np.degrees(np.angle(sd['gamma_out'])):.1f}°`")
-        st.write(f"- Hàm truyền $b_2/b_S$: `{abs(sd['b2_bs']):.4f} ∠ {np.degrees(np.angle(sd['b2_bs'])):.1f}°`")
-
-    with c_right:
-        st.markdown("**4 Loại Độ Lợi Công Suất & Chỉ số Đơn Hướng $U$:**")
-        gains = sfg["gains"]
-        uni = sfg["unilateral"]
+    col_s, col_stab = st.columns(2)
+    with col_s:
+        st.markdown("#### Bước 1.1: Tham Số Tán Xạ `[S]` & Nhiễu Đầu Vào")
         st.table({
-            "Tham số": ["Transducer Gain (GT)", "Available Gain (GA)", "Operating Gain (GP)", "Unilateral Gain (GTU)", "Unilateral U"],
-            "Giá trị": [
-                f"{gains['gt_db']:.3f} dB",
-                f"{gains['ga_db']:.3f} dB",
-                f"{gains['gp_db']:.3f} dB",
-                f"{gains['gtu_db']:.3f} dB",
-                f"{uni['u']:.4f} (biên lỗi [{uni['u_low_db']:.2f}, {uni['u_high_db']:.2f}] dB)",
+            "Tham số": ["S11", "S21", "S12", "S22"],
+            "Dạng cực (|S| ∠ °)": [
+                _fmt_polar(s_raw_f0[0, 0]),
+                _fmt_polar(s_raw_f0[1, 0]),
+                _fmt_polar(s_raw_f0[0, 1]),
+                _fmt_polar(s_raw_f0[1, 1]),
+            ],
+            "Dạng phức (Re + jIm)": [
+                f"{s_raw_f0[0, 0].real:+.4f} {s_raw_f0[0, 0].imag:+.4f}j",
+                f"{s_raw_f0[1, 0].real:+.4f} {s_raw_f0[1, 0].imag:+.4f}j",
+                f"{s_raw_f0[0, 1].real:+.4f} {s_raw_f0[0, 1].imag:+.4f}j",
+                f"{s_raw_f0[1, 1].real:+.4f} {s_raw_f0[1, 1].imag:+.4f}j",
             ],
         })
-        st.info(
-            "🟢 Ổn định vô điều kiện (K > 1 và |Δ| < 1)."
-            if stab.is_unconditionally_stable
-            else "🔴 Ổn định có điều kiện (K < 1 hoặc |Δ| ≥ 1) — cần chọn (ΓS, ΓL) trong vùng ổn định."
+        if noise_f0 is not None:
+            st.markdown("**Tham số tạp âm (Noise Parameters tại $f_0$):**")
+            st.table({
+                "Thông số": ["Fmin (dB)", "Γopt (|Γ| ∠ °)", "rn = Rn / Z0"],
+                "Giá trị": [
+                    f"{noise_f0.fmin_db:.3f} dB",
+                    _fmt_polar(noise_f0.gamma_opt),
+                    f"{noise_f0.rn:.4f} (Rn = {noise_f0.rn * device.z0:.2f} Ω)",
+                ],
+            })
+        else:
+            st.caption("ℹ️ Linh kiện hiện tại chưa có khối dữ liệu nhiễu (Noise).")
+
+    with col_stab:
+        st.markdown("#### Bước 1.2: Khảo Sát Ổn Định & Chọn Mô Hình Phân Tích")
+        cs_str = _fmt_polar(stab_raw.CS, 3, 1) if np.isfinite(stab_raw.RS) else "∞"
+        rs_str = f"{stab_raw.RS:.3f}" if np.isfinite(stab_raw.RS) else "∞"
+        cl_str = _fmt_polar(stab_raw.CL, 3, 1) if np.isfinite(stab_raw.RL) else "∞"
+        rl_str = f"{stab_raw.RL:.3f}" if np.isfinite(stab_raw.RL) else "∞"
+        st.table({
+            "Chỉ tiêu": [
+                "Rollett K",
+                "|Δ| = |S11·S22 - S12·S21|",
+                "Edwards-Sinsky μ / μ'",
+                "Vòng Ổn định Nguồn (CS, RS)",
+                "Vòng Ổn định Tải (CL, RL)",
+                "Hệ số đơn hướng U (biên sai số)",
+            ],
+            "Giá trị (Dữ liệu gốc)": [
+                f"{stab_raw.K:.4f}" if np.isfinite(stab_raw.K) else "∞",
+                f"{abs(stab_raw.delta):.4f}",
+                f"{stab_raw.mu:.4f} / {stab_raw.mu_prime:.4f}",
+                f"CS = {cs_str}, RS = {rs_str}",
+                f"CL = {cl_str}, RL = {rl_str}",
+                f"U = {u_raw.U:.4f} ([{u_raw.lower_bound_db:+.2f}, {u_raw.upper_bound_db:+.2f}] dB)",
+            ],
+        })
+
+        if stab_raw.is_unconditionally_stable:
+            st.success("🟢 **Ổn định vô điều kiện** ($K > 1$ và $|\\Delta| < 1$): có thể dùng Phối hợp liên hợp cực đại hoặc đánh đổi Gain–Noise–VSWR.")
+        else:
+            st.warning("🔴 **Ổn định có điều kiện** ($K < 1$ hoặc $|\\Delta| \\ge 1$): cần chọn $(\\Gamma_S, \\Gamma_L)$ tránh miền bất ổn định (khuyến nghị dùng **Cách A** ở Tab 2).")
+
+        if abs(s_raw_f0[0, 1]) < 1e-9:
+            st.caption("💡 Linh kiện có $S_{12} = 0$ (đơn hướng tự nhiên).")
+        elif max(abs(u_raw.lower_bound_db), abs(u_raw.upper_bound_db)) > 0.5:
+            st.caption("💡 Biên sai số đơn hướng $> 0.5\\text{ dB}$ → **khuyến nghị dùng mô hình Song hướng ($S_{12} \\neq 0$)**.")
+        else:
+            st.caption("💡 Biên sai số đơn hướng nhỏ ($\\le 0.5\\text{ dB}$) → có thể khảo sát cả **Song hướng** lẫn **Đơn hướng ($S_{12}=0$)**.")
+
+        model_choice = st.radio(
+            "Chọn mô hình phân tích cho các bước tiếp theo:",
+            ["Song hướng (Bilateral: S12 ≠ 0)", "Đơn hướng (Unilateral: S12 = 0)"],
+            index=0,
+            horizontal=True,
+            help="Chọn Song hướng để giữ đầy đủ hồi tiếp S12; chọn Đơn hướng để đặt S12 = 0 (như Pozar Ví dụ 12.4).",
         )
+        bilateral_mode = "Bilateral" in model_choice
+
+    st.markdown("---")
+    # Khu vực SFG Mason sẽ được điền ngay sau khi Tab 2 xác định (ΓS, ΓL)
+    sfg_container = st.container()
 
     if len(device.frequencies) > 1:
+        st.markdown("---")
+        st.markdown("#### Bước 1.4: Đáp Ứng Tần Số Của Linh Kiện Thô $S(f)$ & $K(f)$")
         ts_raw = TouchstoneData(
             frequencies=device.frequencies,
             s_matrices=device.s_matrices,
@@ -379,132 +376,635 @@ with tab1:
         )
         st.pyplot(create_frequency_response_figure(ts_raw))
 
-# --- TAB 2: SMITH CHART & GAIN-NOISE-VSWR TRADEOFF ---
-with tab2:
-    st.subheader("Đồ Thị Smith Tự Dựng: Vòng Tròn Ổn Định, Độ Lợi, Nhiễu & Đẳng VSWR")
-    s_eff = state.s_data.get_at_freq(f0_hz).copy()
-    if not bilateral_mode:
-        s_eff[0, 1] = 0.0j
+    st.caption("👉 **Bước tiếp theo:** Chuyển sang **Tab 2 (Đồ Thị Smith & Đề Xuất ΓS, ΓL)** để quan sát các họ vòng tròn và chọn điểm làm việc.")
 
-    src_gain_circs = []
-    load_gain_circs = []
-    if bilateral_mode and abs(s_eff[0, 1]) > 1e-12:
-        ga_cur = sfg["gains"]["ga_db"]
-        gp_cur = sfg["gains"]["gp_db"]
-        for d in (0.0, 1.0):
-            if np.isfinite(ga_cur):
-                src_gain_circs.append((calculate_available_gain_circle(s_eff, ga_cur - d), f"Ga={ga_cur-d:.1f} dB"))
-            if np.isfinite(gp_cur):
-                load_gain_circs.append((calculate_operating_gain_circle(s_eff, gp_cur - d), f"Gp={gp_cur-d:.1f} dB"))
+# Ma trận S hiệu dụng theo mô hình đã chọn ở Tab 1
+s_eff = np.array(s_raw_f0, dtype=complex).copy()
+if not bilateral_mode:
+    s_eff[0, 1] = 0.0 + 0.0j
+stab_eff = calculate_stability(s_eff)
+
+gamma_ms_eff: Optional[complex] = None
+gamma_ml_eff: Optional[complex] = None
+if stab_eff.is_unconditionally_stable:
+    if abs(s_eff[0, 1]) > 1e-12:
+        cm_eff = calculate_conjugate_match(s_eff)
+        gamma_ms_eff, gamma_ml_eff = cm_eff.gamma_s_opt, cm_eff.gamma_l_opt
     else:
-        ug = calculate_unilateral_gains(s_eff)
-        for g_val in (max(0.0, ug.GS_max_db - 1.0), max(0.0, ug.GS_max_db - 2.0)):
-            src_gain_circs.append((calculate_unilateral_gain_circles(s_eff[0, 0], g_val, ug.GS_max_db), f"GS={g_val:.1f} dB"))
-        for g_val in (max(0.0, ug.GL_max_db - 1.0), max(0.0, ug.GL_max_db - 2.0)):
-            load_gain_circs.append((calculate_unilateral_gain_circles(s_eff[1, 1], g_val, ug.GL_max_db), f"GL={g_val:.1f} dB"))
+        gamma_ms_eff = np.conj(s_eff[0, 0])
+        gamma_ml_eff = np.conj(s_eff[1, 1])
 
-    noise_circs = []
+# ==============================================================================
+# TAB 2: ĐỒ THỊ SMITH & ĐỀ XUẤT DẢI PHƯƠNG ÁN (ΓS, ΓL)
+# ==============================================================================
+with tab2:
+    st.info(
+        "**Bước 2 — Chọn điểm làm việc $(\\Gamma_S, \\Gamma_L)$ trên Đồ thị Smith:** "
+        "Quan sát đồng thời các họ vòng tròn (Ổn định, Độ lợi, Nhiễu, Đẳng VSWR), "
+        "lựa chọn 1 phương án từ **dải đề xuất khả thi** (hoặc Phối hợp liên hợp / Chọn tay) để đưa sang bước Tổng hợp mạch."
+    )
+
+    strategy_options = [
+        "Đề xuất dải phương án đánh đổi (Cách A: Gain - Noise - VSWR)",
+        "Phối hợp liên hợp cực đại (Conjugate Match)",
+        "Chọn tay tương tác (Manual ΓS, ΓL)",
+    ]
+    # Mặc định thông minh: nếu K < 1 hoặc có Noise -> chọn sẵn Cách A để tránh cảnh báo bối rối
+    default_strat_idx = 0 if (not stab_eff.is_unconditionally_stable or noise_f0 is not None) else 1
+    design_choice = st.radio(
+        "Chiến lược chọn điểm thiết kế:",
+        strategy_options,
+        index=default_strat_idx,
+        horizontal=True,
+    )
+
+    max_nf_db: Optional[float] = None
+    max_vswr_in: float = 2.0
+    max_vswr_out: float = 1.5
+    chosen_gs: complex = 0.0 + 0.0j
+    chosen_gl: complex = 0.0 + 0.0j
+    active_strategy_note: str = ""
+    candidates_list = []
+    candidate_pts_s: Optional[List[Tuple[complex, str]]] = None
+    candidate_pts_l: Optional[List[Tuple[complex, str]]] = None
+
+    if "Cách A" in design_choice:
+        c_th1, c_th2, c_th3 = st.columns(3)
+        with c_th1:
+            if noise_f0 is not None:
+                fmin_at_f0 = float(noise_f0.fmin_db)
+                max_nf_db = st.slider(
+                    "Ngưỡng nhiễu tối đa F_max (dB):",
+                    min_value=float(round(fmin_at_f0, 2)),
+                    max_value=float(round(fmin_at_f0 + 3.0, 2)),
+                    value=float(round(fmin_at_f0 + 0.4, 2)),
+                    step=0.05,
+                    help="Chỉ giữ các điểm nguồn ΓS cho hệ số nhiễu F ≤ F_max.",
+                )
+            else:
+                st.caption("ℹ️ Linh kiện không có dữ liệu nhiễu → tối ưu theo **Độ lợi & VSWR**.")
+        with c_th2:
+            max_vswr_in = st.slider(
+                "Ngưỡng VSWR_in tối đa:",
+                min_value=1.05,
+                max_value=5.0,
+                value=2.0,
+                step=0.05,
+                help="Giới hạn sóng đứng ngõ vào (khuyến nghị ≤ 2.0 cho hầu hết mạch RF).",
+            )
+        with c_th3:
+            max_vswr_out = st.slider(
+                "Ngưỡng VSWR_out tối đa:",
+                min_value=1.05,
+                max_value=5.0,
+                value=1.5,
+                step=0.05,
+                help="Giới hạn sóng đứng ngõ ra.",
+            )
+
+        candidates_list = suggest_tradeoff_candidates(
+            S=s_raw_f0,
+            f_min_db=noise_f0.fmin_db if noise_f0 is not None else None,
+            gamma_opt=noise_f0.gamma_opt if noise_f0 is not None else None,
+            rn=noise_f0.rn if noise_f0 is not None else None,
+            max_nf_db=max_nf_db,
+            max_vswr_in=max_vswr_in,
+            max_vswr_out=max_vswr_out,
+            bilateral=bilateral_mode,
+        )
+
+        any_feasible = any(c.feasible for c in candidates_list)
+        if any_feasible:
+            st.success(f"🟢 Tìm thấy **{len(candidates_list)} phương án đề xuất khả thi** trên biên đánh đổi. Hãy chọn 1 phương án bên dưới:")
+        else:
+            st.warning(
+                "🟡 Không có điểm nào thỏa đồng thời mọi ngưỡng quá chặt hiện tại. "
+                "Dưới đây là **các phương án gần đạt nhất** (bạn có thể nới nhẹ F_max hoặc VSWR_max ở thanh trượt trên):"
+            )
+
+        # Bảng so sánh dải phương án đề xuất
+        table_rows = {
+            "Mã": [f"PA #{i+1}" for i in range(len(candidates_list))],
+            "Chiến lược đề xuất": [c.label for c in candidates_list],
+            "ΓS (|Γ| ∠ °)": [_fmt_polar(c.gamma_s, 3, 1) for c in candidates_list],
+            "ΓL (|Γ| ∠ °)": [_fmt_polar(c.gamma_l, 3, 1) for c in candidates_list],
+            "GT (dB)": [f"{c.gt_db:.2f}" for c in candidates_list],
+            "F (dB)": [f"{c.nf_db:.2f}" if c.nf_db is not None else "N/A" for c in candidates_list],
+            "VSWR_in / out": [f"{c.vswr_in:.2f} / {c.vswr_out:.2f}" for c in candidates_list],
+            "Đánh giá": ["🟢 Đạt" if c.feasible else f"🟡 {c.note}" for c in candidates_list],
+        }
+        st.table(table_rows)
+
+        cand_labels = [
+            f"PA #{i+1}: {c.label} | GT={c.gt_db:.2f} dB"
+            + (f", F={c.nf_db:.2f} dB" if c.nf_db is not None else "")
+            + f", VSWR={c.vswr_in:.2f}/{c.vswr_out:.2f}"
+            for i, c in enumerate(candidates_list)
+        ]
+        chosen_cand_str = st.selectbox(
+            "Chọn phương án đưa sang Bước 3 (Tổng hợp mạch) & Bước 4 (Mô phỏng):",
+            cand_labels,
+            index=0,
+        )
+        chosen_cand_idx = cand_labels.index(chosen_cand_str)
+        picked = candidates_list[chosen_cand_idx]
+        chosen_gs, chosen_gl = picked.gamma_s, picked.gamma_l
+        active_strategy_note = f"Cách A — PA #{chosen_cand_idx+1} ({picked.label})"
+        candidate_pts_s = [(c.gamma_s, f"#{i+1}") for i, c in enumerate(candidates_list)]
+        candidate_pts_l = [(c.gamma_l, f"#{i+1}") for i, c in enumerate(candidates_list)]
+
+    elif "Conjugate" in design_choice:
+        if stab_eff.is_unconditionally_stable and gamma_ms_eff is not None and gamma_ml_eff is not None:
+            chosen_gs, chosen_gl = gamma_ms_eff, gamma_ml_eff
+            active_strategy_note = "Phối hợp liên hợp cực đại (ΓMS, ΓML)"
+            st.success("🟢 Đang dùng nghiệm phối hợp liên hợp đồng thời $(\\Gamma_{MS}, \\Gamma_{ML})$ cho độ lợi cực đại $G_{T,\\max}$ và $\\text{VSWR}_{\\text{in}} = \\text{VSWR}_{\\text{out}} = 1.0$.")
+        else:
+            st.warning(
+                "🔴 Linh kiện hiện có $K < 1$ hoặc $|\\Delta| \\ge 1$ nên **không tồn tại phối hợp liên hợp đồng thời vô điều kiện**. "
+                "Hệ thống tự động chọn phương án an toàn nhất trong miền ổn định (khuyến nghị chuyển sang **Cách A** để chủ động kiểm soát ngưỡng)."
+            )
+            fb_list = suggest_tradeoff_candidates(
+                S=s_raw_f0,
+                f_min_db=noise_f0.fmin_db if noise_f0 is not None else None,
+                gamma_opt=noise_f0.gamma_opt if noise_f0 is not None else None,
+                rn=noise_f0.rn if noise_f0 is not None else None,
+                max_nf_db=None,
+                max_vswr_in=2.0,
+                max_vswr_out=2.0,
+                bilateral=bilateral_mode,
+            )
+            chosen_gs, chosen_gl = fb_list[0].gamma_s, fb_list[0].gamma_l
+            active_strategy_note = "Fallback an toàn từ Conjugate (K < 1)"
+
+    else:
+        # Chế độ chọn tay tương tác ngay tại Tab 2 + nút chọn nhanh
+        qb1, qb2, qb3 = st.columns(3)
+        with qb1:
+            if noise_f0 is not None and st.button("🎯 Đặt LNA tối ưu nhiễu (ΓS = Γopt, ΓL = Γout*)", use_container_width=True):
+                g_opt_v = complex(noise_f0.gamma_opt)
+                denom_o = 1.0 - s_eff[0, 0] * g_opt_v
+                g_out_v = s_eff[1, 1] + (s_eff[0, 1] * s_eff[1, 0] * g_opt_v) / denom_o if abs(denom_o) > 1e-12 else s_eff[1, 1]
+                g_l_v = np.conj(g_out_v) if abs(g_out_v) < 0.95 else 0.0j
+                st.session_state["manual_gs_mag"] = float(min(0.95, abs(g_opt_v)))
+                st.session_state["manual_gs_ang"] = float(np.degrees(np.angle(g_opt_v)))
+                st.session_state["manual_gl_mag"] = float(min(0.95, abs(g_l_v)))
+                st.session_state["manual_gl_ang"] = float(np.degrees(np.angle(g_l_v)))
+        with qb2:
+            if gamma_ms_eff is not None and gamma_ml_eff is not None and st.button("⚡ Đặt Phối hợp liên hợp (ΓMS, ΓML)", use_container_width=True):
+                st.session_state["manual_gs_mag"] = float(min(0.95, abs(gamma_ms_eff)))
+                st.session_state["manual_gs_ang"] = float(np.degrees(np.angle(gamma_ms_eff)))
+                st.session_state["manual_gl_mag"] = float(min(0.95, abs(gamma_ml_eff)))
+                st.session_state["manual_gl_ang"] = float(np.degrees(np.angle(gamma_ml_eff)))
+        with qb3:
+            if st.button("🔄 Đặt về gốc phối hợp chuẩn (0, 0)", use_container_width=True):
+                st.session_state["manual_gs_mag"] = 0.0
+                st.session_state["manual_gs_ang"] = 0.0
+                st.session_state["manual_gl_mag"] = 0.0
+                st.session_state["manual_gl_ang"] = 0.0
+
+        mc1, mc2, mc3, mc4 = st.columns(4)
+        with mc1:
+            gs_mag = st.slider("|ΓS|", 0.0, 0.95, key="manual_gs_mag", step=0.01)
+        with mc2:
+            gs_ang = st.slider("∠ΓS (°)", -180.0, 180.0, key="manual_gs_ang", step=1.0)
+        with mc3:
+            gl_mag = st.slider("|ΓL|", 0.0, 0.95, key="manual_gl_mag", step=0.01)
+        with mc4:
+            gl_ang = st.slider("∠ΓL (°)", -180.0, 180.0, key="manual_gl_ang", step=1.0)
+
+        chosen_gs = gs_mag * np.exp(1j * np.radians(gs_ang))
+        chosen_gl = gl_mag * np.exp(1j * np.radians(gl_ang))
+        active_strategy_note = "Chọn tay tương tác (Manual)"
+
+    # Bộ tùy chọn ẩn/hiện lớp vòng tròn (mặc định BẬT TẤT CẢ để hiện đủ các vòng tròn)
+    with st.expander("⚙️ Tùy chọn hiển thị các lớp vòng tròn trên Đồ thị Smith (mặc định hiện tất cả)", expanded=False):
+        lc1, lc2, lc3, lc4, lc5 = st.columns(5)
+        show_stab_c = lc1.checkbox("Vòng Ổn định", value=True)
+        show_gain_c = lc2.checkbox("Vòng Đẳng Độ lợi", value=True)
+        show_noise_c = lc3.checkbox("Vòng Đẳng Nhiễu", value=True)
+        show_vswr_c = lc4.checkbox("Vòng Đẳng VSWR", value=True)
+        show_cands_c = lc5.checkbox("Điểm đề xuất (#)", value=True)
+
+    # Xây dựng đầy đủ họ vòng tròn kèm nhãn rõ ràng (vd. GS = 1.7 dB, GL = 1.0 dB, F = 2.0 dB)
+    src_gain_circs: List[Tuple[object, str]] = []
+    load_gain_circs: List[Tuple[object, str]] = []
+    if show_gain_c:
+        if bilateral_mode and abs(s_eff[0, 1]) > 1e-12:
+            ga_cur = calculate_available_gain(s_eff, chosen_gs)
+            gp_cur = calculate_operating_gain(s_eff, chosen_gl)
+            for delta_g in (0.0, 1.0, 2.0):
+                if np.isfinite(ga_cur):
+                    g_lvl = ga_cur - delta_g
+                    src_gain_circs.append((calculate_available_gain_circle(s_eff, g_lvl), f"Ga={g_lvl:.1f} dB"))
+                if np.isfinite(gp_cur):
+                    g_lvl = gp_cur - delta_g
+                    load_gain_circs.append((calculate_operating_gain_circle(s_eff, g_lvl), f"Gp={g_lvl:.1f} dB"))
+        else:
+            ug = calculate_unilateral_gains(s_eff)
+            if np.isfinite(ug.GS_max_db):
+                gs_levels = sorted(set(
+                    round(max(0.0, ug.GS_max_db - dg), 1) for dg in (0.2, 0.5, 1.0)
+                ), reverse=True)
+                for g_val in gs_levels:
+                    if g_val < ug.GS_max_db - 1e-3:
+                        src_gain_circs.append((
+                            calculate_unilateral_gain_circles(s_eff[0, 0], g_val, ug.GS_max_db),
+                            f"GS={g_val:.1f} dB",
+                        ))
+            if np.isfinite(ug.GL_max_db):
+                gl_levels = sorted(set(
+                    round(max(0.0, ug.GL_max_db - dg), 1) for dg in (0.2, 0.9, 1.9)
+                ), reverse=True)
+                for g_val in gl_levels:
+                    if g_val < ug.GL_max_db - 1e-3:
+                        load_gain_circs.append((
+                            calculate_unilateral_gain_circles(s_eff[1, 1], g_val, ug.GL_max_db),
+                            f"GL={g_val:.1f} dB",
+                        ))
+
+    noise_circs: List[Tuple[object, str]] = []
     gamma_opt_plot = None
-    if state.noise_data is not None:
-        fmin_v, gamma_opt_plot, rn_v = state.noise_data.get_at_freq(f0_hz)
-        f_levels = [round(fmin_v + 0.2, 2), round(fmin_v + 0.5, 2)]
-        if max_nf_db is not None and max_nf_db not in f_levels:
+    if show_noise_c and noise_f0 is not None:
+        fmin_v = float(noise_f0.fmin_db)
+        gamma_opt_plot = complex(noise_f0.gamma_opt)
+        rn_v = float(noise_f0.rn)
+        f_levels = [round(fmin_v + 0.2, 2), round(fmin_v + 0.4, 2), round(fmin_v + 0.8, 2)]
+        if max_nf_db is not None and round(max_nf_db, 2) > fmin_v + 1e-3 and round(max_nf_db, 2) not in f_levels:
             f_levels.insert(0, round(max_nf_db, 2))
-        for fl in f_levels[:3]:
+        for fl in sorted(set(f_levels))[:3]:
             noise_circs.append((calculate_noise_circle(fl, fmin_v, gamma_opt_plot, rn_v), f"F={fl:.2f} dB"))
 
-    src_vswr_circs = []
-    load_vswr_circs = []
-    if state.chosen_gamma_l is not None:
-        for tv in sorted(set([round(max(1.1, max_vswr_in), 2), 1.5, 2.0]))[:2]:
+    src_vswr_circs: List[Tuple[object, str]] = []
+    load_vswr_circs: List[Tuple[object, str]] = []
+    if show_vswr_c:
+        target_in = round(max(1.05, max_vswr_in), 2)
+        levels_in = [target_in] + ([1.5] if abs(target_in - 1.5) > 0.05 else [2.0])
+        for tv in levels_in:
             src_vswr_circs.append((
-                calculate_vswr_circle(s_eff, tv, plane="source", fixed_gamma=state.chosen_gamma_l, bilateral=bilateral_mode),
+                calculate_vswr_circle(s_eff, tv, plane="source", fixed_gamma=chosen_gl, bilateral=bilateral_mode),
                 f"VSWR_in={tv:.2f}",
             ))
-    if state.chosen_gamma_s is not None:
-        for tv in sorted(set([round(max(1.1, max_vswr_out), 2), 1.5]))[:2]:
+        target_out = round(max(1.05, max_vswr_out), 2)
+        levels_out = [target_out] + ([1.5] if abs(target_out - 1.5) > 0.05 else [2.0])
+        for tv in levels_out:
             load_vswr_circs.append((
-                calculate_vswr_circle(s_eff, tv, plane="load", fixed_gamma=state.chosen_gamma_s, bilateral=bilateral_mode),
+                calculate_vswr_circle(s_eff, tv, plane="load", fixed_gamma=chosen_gs, bilateral=bilateral_mode),
                 f"VSWR_out={tv:.2f}",
             ))
 
     fig_smith = create_dual_smith_chart_figure(
-        stab=stab,
+        stab=stab_eff,
         source_gain_circles=src_gain_circs,
         load_gain_circles=load_gain_circs,
         noise_circles=noise_circs,
         source_vswr_circles=src_vswr_circs,
         load_vswr_circles=load_vswr_circs,
-        gamma_s_chosen=state.chosen_gamma_s,
-        gamma_l_chosen=state.chosen_gamma_l,
-        gamma_ms=state.gamma_ms,
-        gamma_ml=state.gamma_ml,
+        gamma_s_chosen=chosen_gs,
+        gamma_l_chosen=chosen_gl,
+        gamma_ms=gamma_ms_eff,
+        gamma_ml=gamma_ml_eff,
         gamma_opt=gamma_opt_plot,
+        show_stability=show_stab_c,
+        candidate_points_s=candidate_pts_s if show_cands_c else None,
+        candidate_points_l=candidate_pts_l if show_cands_c else None,
     )
     st.pyplot(fig_smith)
 
-    st.markdown(
-        f"**Điểm thiết kế hiện hành ({'Song hướng' if bilateral_mode else 'Đơn hướng'}):** "
-        f"`ΓS = {abs(state.chosen_gamma_s):.4f} ∠ {np.degrees(np.angle(state.chosen_gamma_s)):.2f}°` | "
-        f"`ΓL = {abs(state.chosen_gamma_l):.4f} ∠ {np.degrees(np.angle(state.chosen_gamma_l)):.2f}°`"
+    s_ok = stab_eff.is_source_stable(chosen_gs)
+    l_ok = stab_eff.is_load_stable(chosen_gl)
+    if not (s_ok and l_ok):
+        st.error("⚠️ Điểm $(\\Gamma_S, \\Gamma_L)$ hiện tại nằm **ngoài miền ổn định**! Hãy chọn lại điểm trong vùng an toàn trước khi tổng hợp mạch.")
+    st.caption(
+        f"**Điểm chốt hiện hành ({active_strategy_note}):** "
+        f"`ΓS = {_fmt_polar(chosen_gs)}` ({'🟢 Ổn định' if s_ok else '🔴 Bất ổn định'}) | "
+        f"`ΓL = {_fmt_polar(chosen_gl)}` ({'🟢 Ổn định' if l_ok else '🔴 Bất ổn định'})"
+    )
+    st.caption("👉 **Bước tiếp theo:** Chuyển sang **Tab 3 (Tổng Hợp Mạch & Sơ Đồ)** để tổng hợp mạch phối hợp cho cặp $(\\Gamma_S, \\Gamma_L)$ này.")
+
+# ==============================================================================
+# TAB 3: TỔNG HỢP MẠCH PHỐI HỢP TRỞ KHÁNG, VI DẢI & SƠ ĐỒ MẠCH
+# ==============================================================================
+with tab3:
+    z0_cur = float(device.z0)
+    z_s_preview = z0_cur * (1.0 + chosen_gs) / (1.0 - chosen_gs) if abs(1.0 - chosen_gs) > 1e-12 else complex(1e6, 0.0)
+    z_l_preview = z0_cur * (1.0 + chosen_gl) / (1.0 - chosen_gl) if abs(1.0 - chosen_gl) > 1e-12 else complex(1e6, 0.0)
+
+    st.info(
+        f"**Bước 3 — Tổng hợp mạch phối hợp từ kết quả Tab 2:** "
+        f"$\\Gamma_S = {_fmt_polar(chosen_gs, 3, 1)} \\Rightarrow Z_S = {z_s_preview.real:.2f} {z_s_preview.imag:+.2f}j\\,\\Omega$ | "
+        f"$\\Gamma_L = {_fmt_polar(chosen_gl, 3, 1)} \\Rightarrow Z_L = {z_l_preview.real:.2f} {z_l_preview.imag:+.2f}j\\,\\Omega$."
     )
 
-# --- TAB 3: MATCHING & MICROSTRIP ---
-with tab3:
-    st.subheader("Tổng Hợp Mạch Phối Hợp Trở Kháng & Kích Thước Vi Dải (mm)")
-    col_m1, col_m2 = st.columns(2)
+    col_cfg1, col_cfg2 = st.columns(2)
+    with col_cfg1:
+        matching_choice = st.selectbox(
+            "Kiểu mạch phối hợp:",
+            [
+                "Single-Stub Dây Chêm Hở (Open)",
+                "Single-Stub Dây Chêm Ngắn (Short)",
+                "L-Section (L-C tập trung)",
+            ],
+            help="Single-Stub phù hợp mạch vi dải siêu cao tần (Pozar 12.3/12.5); L-Section phù hợp linh kiện tập trung L-C.",
+        )
+    if "Open" in matching_choice:
+        matching_type, stub_type = "single_stub", "open"
+    elif "Short" in matching_choice:
+        matching_type, stub_type = "single_stub", "short"
+    else:
+        matching_type, stub_type = "l_section", "open"
+
+    er_val, h_val = 3.55, 0.813
+    l_in_idx, l_out_idx = 0, 0
+
+    with col_cfg2:
+        if matching_type == "single_stub":
+            sub_choice = st.selectbox(
+                "Phiến đế vi dải (Microstrip):",
+                [
+                    "Rogers RO4003C (εr=3.55, h=0.813mm)",
+                    "FR-4 (εr=4.4, h=1.6mm)",
+                    "Rogers RO4350B (εr=3.66, h=0.508mm)",
+                    "Tùy chỉnh",
+                ],
+            )
+            if "RO4003C" in sub_choice:
+                er_val, h_val = 3.55, 0.813
+            elif "FR-4" in sub_choice:
+                er_val, h_val = 4.4, 1.6
+            elif "RO4350B" in sub_choice:
+                er_val, h_val = 3.66, 0.508
+            else:
+                ec1, ec2 = st.columns(2)
+                er_val = ec1.number_input("εr:", value=3.55, min_value=1.0, step=0.05)
+                h_val = ec2.number_input("Độ dày h (mm):", value=0.813, min_value=0.05, step=0.05)
+        else:
+            l_in_opts_preview = synthesize_l_section(np.conj(z_s_preview), z0=z0_cur, freq_hz=f0_hz)
+            l_out_opts_preview = synthesize_l_section(np.conj(z_l_preview), z0=z0_cur, freq_hz=f0_hz)
+            lc_c1, lc_c2 = st.columns(2)
+            with lc_c1:
+                if len(l_in_opts_preview) > 1:
+                    in_opt_labels = [
+                        f"Nghiệm {i+1}: {o.comp1_type}({_fmt_lc_label(o.comp1_type, o.comp1_value)}) / {o.comp2_type}({_fmt_lc_label(o.comp2_type, o.comp2_value)})"
+                        for i, o in enumerate(l_in_opts_preview)
+                    ]
+                    in_sel = st.selectbox("Nghiệm L-Section ngõ vào:", in_opt_labels, index=0)
+                    l_in_idx = in_opt_labels.index(in_sel)
+                else:
+                    st.caption("Ngõ vào có 1 nghiệm L-Section duy nhất.")
+            with lc_c2:
+                if len(l_out_opts_preview) > 1:
+                    out_opt_labels = [
+                        f"Nghiệm {i+1}: {o.comp1_type}({_fmt_lc_label(o.comp1_type, o.comp1_value)}) / {o.comp2_type}({_fmt_lc_label(o.comp2_type, o.comp2_value)})"
+                        for i, o in enumerate(l_out_opts_preview)
+                    ]
+                    out_sel = st.selectbox("Nghiệm L-Section ngõ ra:", out_opt_labels, index=0)
+                    l_out_idx = out_opt_labels.index(out_sel)
+                else:
+                    st.caption("Ngõ ra có 1 nghiệm L-Section duy nhất.")
+
+    # Thực thi Core DAG cho cặp (chosen_gs, chosen_gl) & mạch phối hợp đã chọn (chưa chạy cosim để Tab 4 chỉnh span tức thì)
+    state = execute_core_dag(
+        device=device,
+        target_freq_hz=f0_hz,
+        design_mode="manual",
+        bilateral=bilateral_mode,
+        manual_gamma_s=chosen_gs,
+        manual_gamma_l=chosen_gl,
+        matching_type=matching_type,
+        stub_type=stub_type,
+        l_in_idx=l_in_idx,
+        l_out_idx=l_out_idx,
+        er=er_val,
+        h_mm=h_val,
+        run_cosim=False,
+    )
+
     in_net = state.input_matching
     out_net = state.output_matching
 
+    col_m1, col_m2 = st.columns(2)
     if matching_type == "single_stub":
         with col_m1:
-            st.markdown(f"### Mạch Ngõ Vào (`{in_net.topology}`)")
+            st.markdown(f"#### Mạch Ngõ Vào (`{in_net.topology}`)")
             sr = in_net.stub_result
             pd = in_net.physical_dimensions
-            st.write(f"- $Z_S$ mục tiêu: `{in_net.z_target.real:.2f} {in_net.z_target.imag:+.2f}j Ω`")
-            st.write(f"- Đoạn dây nối tiếp $d_1$: `{sr.d_wavelength:.4f} λ` (`{pd['d_mm']:.2f} mm`)")
-            st.write(f"- Chiều dài stub $l_1$: `{sr.l_wavelength:.4f} λ` (`{pd['l_mm']:.2f} mm`)")
-            st.write(f"- Bề rộng đường $50\\,\\Omega$ ($W$): `{pd['w_mm']:.2f} mm` ($\\varepsilon_{{eff}}={pd['er_eff']:.3f}$)")
-
+            st.table({
+                "Thông số": [
+                    "Trở kháng mục tiêu ZS",
+                    "Đoạn dây nối tiếp d1",
+                    "Chiều dài dây chêm l1",
+                    f"Bề rộng đường {state.z0:g} Ω (W)",
+                    "εeff / λg",
+                ],
+                "Giá trị": [
+                    f"{in_net.z_target.real:.2f} {in_net.z_target.imag:+.2f}j Ω",
+                    f"{sr.d_wavelength:.4f} λ ({pd['d_mm']:.2f} mm)",
+                    f"{sr.l_wavelength:.4f} λ ({pd['l_mm']:.2f} mm)",
+                    f"{pd['w_mm']:.2f} mm",
+                    f"{pd['er_eff']:.3f} / {pd['lambda_g_mm']:.2f} mm",
+                ],
+            })
         with col_m2:
-            st.markdown(f"### Mạch Ngõ Ra (`{out_net.topology}`)")
+            st.markdown(f"#### Mạch Ngõ Ra (`{out_net.topology}`)")
             sr = out_net.stub_result
             pd = out_net.physical_dimensions
-            st.write(f"- $Z_L$ mục tiêu: `{out_net.z_target.real:.2f} {out_net.z_target.imag:+.2f}j Ω`")
-            st.write(f"- Đoạn dây nối tiếp $d_2$: `{sr.d_wavelength:.4f} λ` (`{pd['d_mm']:.2f} mm`)")
-            st.write(f"- Chiều dài stub $l_2$: `{sr.l_wavelength:.4f} λ` (`{pd['l_mm']:.2f} mm`)")
-            st.write(f"- Bề rộng đường $50\\,\\Omega$ ($W$): `{pd['w_mm']:.2f} mm` ($\\lambda_g={pd['lambda_g_mm']:.2f}$ mm)")
+            st.table({
+                "Thông số": [
+                    "Trở kháng mục tiêu ZL",
+                    "Đoạn dây nối tiếp d2",
+                    "Chiều dài dây chêm l2",
+                    f"Bề rộng đường {state.z0:g} Ω (W)",
+                    "εeff / λg",
+                ],
+                "Giá trị": [
+                    f"{out_net.z_target.real:.2f} {out_net.z_target.imag:+.2f}j Ω",
+                    f"{sr.d_wavelength:.4f} λ ({pd['d_mm']:.2f} mm)",
+                    f"{sr.l_wavelength:.4f} λ ({pd['l_mm']:.2f} mm)",
+                    f"{pd['w_mm']:.2f} mm",
+                    f"{pd['er_eff']:.3f} / {pd['lambda_g_mm']:.2f} mm",
+                ],
+            })
     else:
         with col_m1:
-            st.markdown("### Mạch L-Section Ngõ Vào (LC)")
+            st.markdown("#### Mạch L-Section Ngõ Vào (LC)")
             ls = in_net.l_section_result
             if ls:
-                u1 = f"{ls.comp1_value*1e9:.3f} nH" if ls.comp1_type == "L" else f"{ls.comp1_value*1e12:.3f} pF"
-                u2 = f"{ls.comp2_value*1e9:.3f} nH" if ls.comp2_type == "L" else f"{ls.comp2_value*1e12:.3f} pF"
-                st.write(f"- Cấu hình: `{ls.topology}`")
-                st.write(f"- Phần tử 1 ({ls.comp1_type}): `{u1}`")
-                st.write(f"- Phần tử 2 ({ls.comp2_type}): `{u2}`")
+                st.table({
+                    "Thông số": [
+                        "Trở kháng mục tiêu ZS",
+                        "Cấu hình đấu nối",
+                        f"Phần tử 1 ({ls.comp1_type}, phía Gate)",
+                        f"Phần tử 2 ({ls.comp2_type}, phía Port 1)",
+                    ],
+                    "Giá trị": [
+                        f"{in_net.z_target.real:.2f} {in_net.z_target.imag:+.2f}j Ω",
+                        f"{ls.topology} (Port 1 → P2 → P1 → Gate)",
+                        _fmt_lc_label(ls.comp1_type, ls.comp1_value),
+                        _fmt_lc_label(ls.comp2_type, ls.comp2_value),
+                    ],
+                })
         with col_m2:
-            st.markdown("### Mạch L-Section Ngõ Ra (LC)")
+            st.markdown("#### Mạch L-Section Ngõ Ra (LC)")
             ls = out_net.l_section_result
             if ls:
-                u1 = f"{ls.comp1_value*1e9:.3f} nH" if ls.comp1_type == "L" else f"{ls.comp1_value*1e12:.3f} pF"
-                u2 = f"{ls.comp2_value*1e9:.3f} nH" if ls.comp2_type == "L" else f"{ls.comp2_value*1e12:.3f} pF"
-                st.write(f"- Cấu hình: `{ls.topology}`")
-                st.write(f"- Phần tử 1 ({ls.comp1_type}): `{u1}`")
-                st.write(f"- Phần tử 2 ({ls.comp2_type}): `{u2}`")
+                st.table({
+                    "Thông số": [
+                        "Trở kháng mục tiêu ZL",
+                        "Cấu hình đấu nối",
+                        f"Phần tử 1 ({ls.comp1_type}, phía Drain)",
+                        f"Phần tử 2 ({ls.comp2_type}, phía Port 2)",
+                    ],
+                    "Giá trị": [
+                        f"{out_net.z_target.real:.2f} {out_net.z_target.imag:+.2f}j Ω",
+                        f"{ls.topology} (Drain → P1 → P2 → Port 2)",
+                        _fmt_lc_label(ls.comp1_type, ls.comp1_value),
+                        _fmt_lc_label(ls.comp2_type, ls.comp2_value),
+                    ],
+                })
 
-# --- TAB 4: CO-SIMULATION & QUCS-S VERIFICATION ---
+    st.markdown("#### Sơ Đồ Mạch Phối Hợp Đã Tổng Hợp")
+    st.pyplot(create_matching_schematic_figure(in_net, out_net, z0=state.z0, f0_hz=f0_hz, device_name=device.name))
+    st.caption("👉 **Bước tiếp theo:** Chuyển sang **Tab 4 (Co-Simulation & Qucs-S)** để mô phỏng toàn mạch, đối chiếu sai số với Qucs-S và tải sơ đồ `.sch` / `.net` / `.s2p`.")
+
+# ==============================================================================
+# ĐIỀN DỮ LIỆU ĐỒNG BỘ VÀO KPI ĐẦU TRANG, SIDEBAR SUMMARY VÀ PHẦN SFG CỦA TAB 1
+# ==============================================================================
+stab = state.stability
+sfg = state.sfg_breakdown
+
+with kpi_container:
+    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    k1.metric("Rollett K", f"{stab.K:.4f}" if np.isfinite(stab.K) else "∞")
+    k2.metric("|Δ|", f"{abs(stab.delta):.4f}")
+    k3.metric("Edwards-Sinsky μ", f"{stab.mu:.4f}")
+    k4.metric("Độ lợi GT", f"{state.achieved_gt_db:.2f} dB" if np.isfinite(state.achieved_gt_db) else "-∞ dB")
+    v_in_s = f"{state.vswr_in:.2f}" if np.isfinite(state.vswr_in) else "∞"
+    v_out_s = f"{state.vswr_out:.2f}" if np.isfinite(state.vswr_out) else "∞"
+    k5.metric("VSWR_in / out", f"{v_in_s} / {v_out_s}")
+    k6.metric(
+        "Hệ số nhiễu F",
+        f"{state.achieved_nf_db:.2f} dB" if state.achieved_nf_db is not None else "N/A",
+    )
+
+with sidebar_summary:
+    st.subheader("Tóm Tắt Luồng Đang Chạy")
+    st.markdown(
+        f"- **Mô hình:** `{'Song hướng' if bilateral_mode else 'Đơn hướng (S12=0)'}`\n"
+        f"- **Chọn điểm:** `{active_strategy_note}`\n"
+        f"- **Mạch phối hợp:** `{matching_choice}`"
+    )
+
+with sfg_container:
+    st.markdown("#### Bước 1.3: Rút Gọn Đồ Thị Dòng Tín Hiệu SFG Bằng Quy Tắc Mason")
+    c_left, c_right = st.columns(2)
+    sb = sfg["step_b"]
+    sc = sfg["step_c"]
+    sd = sfg["step_d"]
+    with c_left:
+        st.markdown("**Trình tự các bước thực hiện (Pozar 4.5 & 12.1):**")
+        st.write(f"1. **Xác định các nút sóng:** `{', '.join(sfg['step_a_nodes'])}`")
+        st.write(
+            f"2. **Đường tiến & vòng lặp đơn:** "
+            f"$P_1 = S_{{21}} = $ `{_fmt_polar(sb['p1'])}`; "
+            f"$|L_1| = $ `{abs(sb['l1']):.4f}`, $|L_2| = $ `{abs(sb['l2']):.4f}`, $|L_3| = $ `{abs(sb['l3']):.4f}`"
+        )
+        st.write(
+            f"3. **Cặp vòng không chạm & Định thức đồ thị:** "
+            f"$L_1 L_2 = $ `{_fmt_polar(sc['l1_l2'])}`; "
+            f"$\\Delta = $ `{_fmt_polar(sc['delta'])}`"
+        )
+        st.write(
+            f"4. **Suy ra hệ số phản xạ & hàm truyền sóng:**\n"
+            f"   - $\\Gamma_{{\\text{{in}}}} = $ `{_fmt_polar(sd['gamma_in'])}` | $\\Gamma_{{\\text{{out}}}} = $ `{_fmt_polar(sd['gamma_out'])}`\n"
+            f"   - $b_2 / b_S = $ `{_fmt_polar(sd['b2_bs'])}` | $a_1 / b_S = $ `{_fmt_polar(sd['a1_bs'])}`"
+        )
+    with c_right:
+        st.markdown("**4 Loại Độ Lợi Công Suất & Phẩm Chất Đơn Hướng $U$ (tại điểm đang chọn):**")
+        gains = sfg["gains"]
+        uni = sfg["unilateral"]
+        st.table({
+            "Tham số": [
+                "Transducer Gain (GT)",
+                "Available Gain (GA)",
+                "Operating Gain (GP)",
+                "Unilateral Gain (GTU)",
+                "Unilateral U",
+            ],
+            "Giá trị": [
+                f"{gains['gt_db']:.3f} dB",
+                f"{gains['ga_db']:.3f} dB",
+                f"{gains['gp_db']:.3f} dB",
+                f"{gains['gtu_db']:.3f} dB",
+                f"{uni['u']:.4f} (biên lỗi [{uni['u_low_db']:+.2f}, {uni['u_high_db']:+.2f}] dB)",
+            ],
+        })
+
+# ==============================================================================
+# TAB 4: MÔ PHỎNG KHÉP KÍN CO-SIMULATION & KIỂM CHỨNG QUCS-S
+# ==============================================================================
 with tab4:
-    st.subheader("Mô Phỏng Toàn Mạch (ABCD Cascade) & Kiểm Chứng Qucs-S (Single-Stub)")
-    cosim = state.co_simulation
+    st.info(
+        f"**Bước 4 — Mô phỏng mạch khép kín & Kiểm chứng độc lập Qucs-S:** "
+        f"Đang mô phỏng mạch `{matching_choice}` tổng hợp từ Tab 3 quanh $f_0 = {f0_ghz:.3f}$ GHz ($Z_0 = {state.z0:g}\\,\\Omega$)."
+    )
+
+    cs_c1, cs_c2, cs_c3 = st.columns([2, 1.5, 2.5])
+    with cs_c1:
+        span_pct = st.slider("Dải quét quanh f0 (±%):", min_value=10, max_value=50, value=25, step=5)
+    with cs_c2:
+        n_cosim_pts = st.selectbox("Số điểm tần số:", [51, 101, 201], index=1)
+    with cs_c3:
+        has_qucsator = shutil.which("qucsator_rf") is not None
+        if has_qucsator:
+            run_qucs_btn = st.checkbox(
+                "Chạy trực tiếp Qucs-S (qucsator_rf) ngay trên Web",
+                value=True,
+                help="Gọi trực tiếp engine qucsator_rf của Qucs-S để mô phỏng và đối chiếu từng điểm với ABCD Python.",
+            )
+        else:
+            run_qucs_btn = False
+            st.caption("ℹ️ Máy chưa cài `qucsator_rf` → chạy Python ABCD & xuất chuẩn file `.sch`/`.net` để mở trên Qucs-S.")
+
+    f_start = max(1e6, f0_hz * (1.0 - span_pct / 100.0))
+    f_stop = f0_hz * (1.0 + span_pct / 100.0)
+    if len(state.s_data.frequencies) > 1:
+        f_data_min = float(np.min(state.s_data.frequencies))
+        f_data_max = float(np.max(state.s_data.frequencies))
+        clamp_to_band = st.checkbox(
+            f"Giới hạn dải quét trong dải đo của file .s2p ({f_data_min/1e9:.2f} – {f_data_max/1e9:.2f} GHz)",
+            value=True,
+            help="Đảm bảo cả Python ABCD và Qucs-S nội suy cùng dải dữ liệu đo thực tế, tránh ngoại suy sai lệch ngoài biên.",
+        )
+        if clamp_to_band:
+            f_start = max(f_start, f_data_min)
+            f_stop = min(f_stop, f_data_max)
+            if f_stop <= f_start:
+                f_start, f_stop = f_data_min, f_data_max
+    s_mats_eff = state.s_data.s_matrices.copy()
+    if not bilateral_mode:
+        s_mats_eff[:, 0, 1] = 0.0 + 0.0j
+
+    cosim = None
     qucs_cosim = None
     qucs_netlist_txt = ""
     qucs_sch_txt = ""
+    export_prefix = f"amp_single_stub_{stub_type}" if matching_type == "single_stub" else "amp_l_section"
 
     if matching_type == "single_stub":
-        f_start = max(1e6, f0_hz * 0.75)
-        f_stop = f0_hz * 1.25
+        cosim = run_single_stub_cosim(
+            frequencies=state.s_data.frequencies,
+            s_matrices=s_mats_eff,
+            f0_hz=f0_hz,
+            in_d_lambda=in_net.stub_result.d_wavelength,
+            in_l_lambda=in_net.stub_result.l_wavelength,
+            out_d_lambda=out_net.stub_result.d_wavelength,
+            out_l_lambda=out_net.stub_result.l_wavelength,
+            stub_type=stub_type,
+            f_start_hz=f_start,
+            f_stop_hz=f_stop,
+            n_points=n_cosim_pts,
+            z0=state.z0,
+        )
         qucs_netlist_txt = generate_qucss_single_stub_netlist(
             s2p_filename=s2p_filename_active,
             f0_hz=f0_hz,
@@ -515,7 +1015,7 @@ with tab4:
             stub_type=stub_type,
             f_start_hz=f_start,
             f_stop_hz=f_stop,
-            n_points=51,
+            n_points=min(51, n_cosim_pts),
             z0=state.z0,
         )
         qucs_sch_txt = generate_qucss_single_stub_schematic(
@@ -528,75 +1028,190 @@ with tab4:
             stub_type=stub_type,
             f_start_hz=f_start,
             f_stop_hz=f_stop,
-            n_points=51,
+            n_points=min(51, n_cosim_pts),
+            z0=state.z0,
+        )
+    elif in_net.l_section_result and out_net.l_section_result:
+        cosim = run_l_section_cosim(
+            frequencies=state.s_data.frequencies,
+            s_matrices=s_mats_eff,
+            f0_hz=f0_hz,
+            in_lsec=in_net.l_section_result,
+            out_lsec=out_net.l_section_result,
+            f_start_hz=f_start,
+            f_stop_hz=f_stop,
+            n_points=n_cosim_pts,
+            z0=state.z0,
+        )
+        qucs_netlist_txt = generate_qucss_l_section_netlist(
+            s2p_filename=s2p_filename_active,
+            f0_hz=f0_hz,
+            in_lsec=in_net.l_section_result,
+            out_lsec=out_net.l_section_result,
+            f_start_hz=f_start,
+            f_stop_hz=f_stop,
+            n_points=min(51, n_cosim_pts),
+            z0=state.z0,
+        )
+        qucs_sch_txt = generate_qucss_l_section_schematic(
+            s2p_filename=s2p_filename_active,
+            f0_hz=f0_hz,
+            in_lsec=in_net.l_section_result,
+            out_lsec=out_net.l_section_result,
+            f_start_hz=f_start,
+            f_stop_hz=f_stop,
+            n_points=min(51, n_cosim_pts),
             z0=state.z0,
         )
 
-        has_qucsator = shutil.which("qucsator_rf") is not None
-        if has_qucsator:
-            run_qucs_btn = st.checkbox("Chạy kiểm chứng đối chiếu trực tiếp bằng Qucs-S (qucsator_rf)", value=True)
-            if run_qucs_btn:
-                try:
-                    with tempfile.TemporaryDirectory() as tmpdir:
-                        s2p_tmp_path = os.path.join(tmpdir, s2p_filename_active)
-                        if s2p_path_active and os.path.exists(s2p_path_active) and bilateral_mode:
-                            shutil.copyfile(s2p_path_active, s2p_tmp_path)
-                        else:
-                            # Hỗ trợ cả nhập tay, upload hoặc chế độ đơn hướng S12=0
-                            dev_export = RFDevice(
-                                name=device.name,
-                                z0=device.z0,
-                                frequencies=device.frequencies,
-                                s_matrices=device.s_matrices.copy(),
-                                has_noise=device.has_noise,
-                                noise_data=device.noise_data,
-                            )
-                            if not bilateral_mode:
-                                dev_export.s_matrices[:, 0, 1] = 0.0j
-                            with open(s2p_tmp_path, "w", encoding="utf-8") as fp:
-                                fp.write(_device_to_s2p_text(dev_export))
-                        qucs_cosim = run_qucss_simulation(qucs_netlist_txt, working_dir=tmpdir)
-
-                    idx_q = int(np.argmin(np.abs(qucs_cosim.frequencies - f0_hz)))
-                    idx_p = int(np.argmin(np.abs(cosim.frequencies - f0_hz)))
-                    diff_gt = abs(qucs_cosim.s21_db[idx_q] - cosim.s21_db[idx_p])
-                    st.success(
-                        f"✅ Qucs-S (`qucsator_rf`) chạy thành công tại $f_0 = {f0_ghz:.3f}$ GHz: "
-                        f"`|S21| = {qucs_cosim.s21_db[idx_q]:.2f} dB` (sai lệch vs ABCD Python: `{diff_gt:.4f} dB`), "
-                        f"`|S11| = {qucs_cosim.s11_db[idx_q]:.1f} dB`, `|S22| = {qucs_cosim.s22_db[idx_q]:.1f} dB`."
+    if run_qucs_btn and qucs_netlist_txt:
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                s2p_tmp_path = os.path.join(tmpdir, s2p_filename_active)
+                if s2p_path_active and os.path.exists(s2p_path_active) and bilateral_mode:
+                    shutil.copyfile(s2p_path_active, s2p_tmp_path)
+                else:
+                    dev_export = RFDevice(
+                        name=device.name,
+                        z0=device.z0,
+                        frequencies=device.frequencies,
+                        s_matrices=s_mats_eff.copy(),
+                        has_noise=device.has_noise,
+                        noise_data=device.noise_data,
                     )
-                except Exception as exc:
-                    st.error(f"Lỗi chạy Qucs-S: {exc}")
-        else:
-            st.info("ℹ️ Không tìm thấy `qucsator_rf` trên hệ thống; chỉ hiển thị ABCD Co-Sim và cho phép xuất file Qucs-S.")
+                    with open(s2p_tmp_path, "w", encoding="utf-8") as fp:
+                        fp.write(_device_to_s2p_text(dev_export))
+                qucs_cosim = run_qucss_simulation(qucs_netlist_txt, working_dir=tmpdir)
+        except Exception as exc:
+            st.error(f"Lỗi khi gọi Qucs-S (`qucsator_rf`): {exc}")
 
     if cosim is not None:
+        idx_p = int(np.argmin(np.abs(cosim.frequencies - f0_hz)))
+        idx_q = int(np.argmin(np.abs(qucs_cosim.frequencies - f0_hz))) if qucs_cosim is not None else None
+
+        # Kiểm tra ổn định băng rộng sau khi gắn mạch phối hợp (Pozar Ex. 12.3 p. 575)
+        bb_stab = verify_broadband_stability(cosim)
+        if bb_stab["is_stable"]:
+            st.success(
+                f"🛡️ **Ổn định băng rộng đạt yêu cầu** trên dải `{f_start/1e9:.2f} – {f_stop/1e9:.2f} GHz`: "
+                f"`max|S11| = {bb_stab['max_s11_mag']:.4f} < 1`, `max|S22| = {bb_stab['max_s22_mag']:.4f} < 1`."
+            )
+        else:
+            st.error(
+                f"⚠️ **Cảnh báo mất ổn định ngoài tần số thiết kế** trên dải `{f_start/1e9:.2f} – {f_stop/1e9:.2f} GHz`: "
+                f"`max|S11| = {bb_stab['max_s11_mag']:.4f}` @ `{bb_stab['worst_freq_s11_hz']/1e9:.2f} GHz`, "
+                f"`max|S22| = {bb_stab['max_s22_mag']:.4f}` @ `{bb_stab['worst_freq_s22_hz']/1e9:.2f} GHz`!"
+            )
+
+        # Bảng đối chiếu sai số tại f0
+        st.markdown(f"#### Bảng Đối Chiếu Kết Quả Tại $f_0 = {f0_ghz:.3f}$ GHz")
+        if qucs_cosim is not None and idx_q is not None:
+            diff_s21 = abs(qucs_cosim.s21_db[idx_q] - cosim.s21_db[idx_p])
+            diff_s11 = abs(qucs_cosim.s11_db[idx_q] - cosim.s11_db[idx_p])
+            diff_s22 = abs(qucs_cosim.s22_db[idx_q] - cosim.s22_db[idx_p])
+            diff_vin = abs(qucs_cosim.vswr_in[idx_q] - cosim.vswr_in[idx_p])
+            diff_vout = abs(qucs_cosim.vswr_out[idx_q] - cosim.vswr_out[idx_p])
+            st.success(
+                f"✅ Qucs-S (`qucsator_rf`) mô phỏng trực tiếp thành công: "
+                f"`|S21| = {qucs_cosim.s21_db[idx_q]:.3f} dB` (sai lệch vs ABCD Python: `{diff_s21:.4f} dB`)."
+            )
+            st.table({
+                "Thông số tại f0": ["Độ lợi |S21| / GT (dB)", "Phản xạ vào |S11| (dB)", "Phản xạ ra |S22| (dB)", "VSWR ngõ vào", "VSWR ngõ ra"],
+                "Lý thuyết SFG / DAG": [
+                    f"{state.achieved_gt_db:.3f}",
+                    "—",
+                    "—",
+                    f"{state.vswr_in:.3f}" if np.isfinite(state.vswr_in) else "∞",
+                    f"{state.vswr_out:.3f}" if np.isfinite(state.vswr_out) else "∞",
+                ],
+                "Python ABCD Co-Sim": [
+                    f"{cosim.s21_db[idx_p]:.3f}",
+                    f"{cosim.s11_db[idx_p]:.2f}",
+                    f"{cosim.s22_db[idx_p]:.2f}",
+                    f"{cosim.vswr_in[idx_p]:.3f}",
+                    f"{cosim.vswr_out[idx_p]:.3f}",
+                ],
+                "Qucs-S (qucsator_rf)": [
+                    f"{qucs_cosim.s21_db[idx_q]:.3f}",
+                    f"{qucs_cosim.s11_db[idx_q]:.2f}",
+                    f"{qucs_cosim.s22_db[idx_q]:.2f}",
+                    f"{qucs_cosim.vswr_in[idx_q]:.3f}",
+                    f"{qucs_cosim.vswr_out[idx_q]:.3f}",
+                ],
+                "Sai lệch |ABCD - Qucs|": [
+                    f"{diff_s21:.4f} dB",
+                    f"{diff_s11:.4f} dB",
+                    f"{diff_s22:.4f} dB",
+                    f"{diff_vin:.4f}",
+                    f"{diff_vout:.4f}",
+                ],
+            })
+        else:
+            st.table({
+                "Thông số tại f0": ["Độ lợi |S21| / GT (dB)", "Phản xạ vào |S11| (dB)", "Phản xạ ra |S22| (dB)", "VSWR ngõ vào", "VSWR ngõ ra"],
+                "Lý thuyết SFG / DAG": [
+                    f"{state.achieved_gt_db:.3f}",
+                    "—",
+                    "—",
+                    f"{state.vswr_in:.3f}" if np.isfinite(state.vswr_in) else "∞",
+                    f"{state.vswr_out:.3f}" if np.isfinite(state.vswr_out) else "∞",
+                ],
+                "Python ABCD Co-Sim": [
+                    f"{cosim.s21_db[idx_p]:.3f}",
+                    f"{cosim.s11_db[idx_p]:.2f}",
+                    f"{cosim.s22_db[idx_p]:.2f}",
+                    f"{cosim.vswr_in[idx_p]:.3f}",
+                    f"{cosim.vswr_out[idx_p]:.3f}",
+                ],
+            })
+
         st.pyplot(create_cosim_frequency_response_figure(cosim, target_freq_hz=f0_hz, qucs_cosim=qucs_cosim))
         st.pyplot(create_cosim_vswr_figure(cosim, target_freq_hz=f0_hz, qucs_cosim=qucs_cosim))
 
-        st.markdown("### 📥 Xuất Kết Quả Mô Phỏng & Sơ Đồ Mạch")
+        st.markdown("#### 📥 Xuất Sơ Đồ Qucs-S & Kết Quả Mô Phỏng")
         dl1, dl2, dl3 = st.columns(3)
         with dl1:
-            if matching_type == "single_stub" and qucs_sch_txt:
+            if qucs_sch_txt:
                 st.download_button(
                     "📐 Tải Sơ Đồ Qucs-S (.sch)",
                     data=qucs_sch_txt,
-                    file_name=f"amp_single_stub_{stub_type}.sch",
+                    file_name=f"{export_prefix}.sch",
                     mime="text/plain",
+                    use_container_width=True,
                 )
         with dl2:
-            if matching_type == "single_stub" and qucs_netlist_txt:
+            if qucs_netlist_txt:
                 st.download_button(
                     "📄 Tải Netlist Qucsator (.net)",
                     data=qucs_netlist_txt,
-                    file_name=f"amp_single_stub_{stub_type}.net",
+                    file_name=f"{export_prefix}.net",
                     mime="text/plain",
+                    use_container_width=True,
                 )
         with dl3:
             s2p_out_txt = export_cosim_s2p_string(qucs_cosim if qucs_cosim is not None else cosim, z0=state.z0)
             st.download_button(
                 "📊 Tải S-Parameters Toàn Mạch (.s2p)",
                 data=s2p_out_txt,
-                file_name="matched_amplifier_cosim.s2p",
+                file_name=f"{export_prefix}_cosim.s2p",
                 mime="text/plain",
+                use_container_width=True,
+            )
+
+        need_companion_s2p = (input_mode != "Presets (Pozar / BFP420 / HXTR6102)") or (not bilateral_mode)
+        if need_companion_s2p:
+            dev_companion = RFDevice(
+                name=device.name,
+                z0=device.z0,
+                frequencies=device.frequencies,
+                s_matrices=s_mats_eff.copy(),
+                has_noise=device.has_noise,
+                noise_data=device.noise_data,
+            )
+            st.download_button(
+                f"🧩 Tải file linh kiện đi kèm cho Qucs-S ({s2p_filename_active})",
+                data=_device_to_s2p_text(dev_companion),
+                file_name=s2p_filename_active,
+                mime="text/plain",
+                help="Đặt file .s2p này cùng thư mục với file .sch trước khi mở mô phỏng bằng Qucs-S GUI.",
             )

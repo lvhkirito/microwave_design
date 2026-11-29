@@ -38,6 +38,7 @@ class TouchstoneParser:
 
     def parse(self) -> TouchstoneData:
         """Đọc và bóc tách toàn bộ file .s2p."""
+        freq_unit = "GHZ"
         freq_mult = 1e9  # Mặc định GHz nếu không có header
         format_type = "MA"
         z0 = 50.0
@@ -45,6 +46,7 @@ class TouchstoneParser:
         s_data_raw = []
         noise_data_raw = []
         is_noise_section = False
+        last_s_freq: Optional[float] = None
 
         seen_option_line = False
         with open(self.file_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -74,6 +76,7 @@ class TouchstoneParser:
                     while i < len(tokens):
                         tok = tokens[i]
                         if tok in ("HZ", "KHZ", "MHZ", "GHZ"):
+                            freq_unit = tok
                             if tok == "HZ":
                                 freq_mult = 1.0
                             elif tok == "KHZ":
@@ -108,9 +111,23 @@ class TouchstoneParser:
                     if len(vals) >= 5:
                         noise_data_raw.append(vals[:5])
                 else:
-                    # Khối S-parameters 2-port gồm 9 giá trị:
-                    # freq, S11_1, S11_2, S21_1, S21_2, S12_1, S12_2, S22_1, S22_2
-                    s_data_raw.extend(vals)
+                    # Tự động nhận diện khối Noise chuẩn Touchstone 1.1 (không có comment ! NOISE):
+                    # khi S-block đã tròn 9 cột/điểm và xuất hiện dòng 5 cột có tần số <= tần số S cuối cùng.
+                    if (
+                        len(s_data_raw) >= 9
+                        and len(s_data_raw) % 9 == 0
+                        and len(vals) == 5
+                        and last_s_freq is not None
+                        and (vals[0] * freq_mult) <= last_s_freq + 1e-9
+                    ):
+                        is_noise_section = True
+                        noise_data_raw.append(vals[:5])
+                    else:
+                        # Khối S-parameters 2-port gồm 9 giá trị:
+                        # freq, S11_1, S11_2, S21_1, S21_2, S12_1, S12_2, S22_1, S22_2
+                        s_data_raw.extend(vals)
+                        if len(s_data_raw) >= 9 and len(s_data_raw) % 9 == 0:
+                            last_s_freq = s_data_raw[-9] * freq_mult
 
         # Xử lý ma trận S
         # Mỗi điểm tần số chiếm đúng 9 giá trị liên tiếp
@@ -155,7 +172,7 @@ class TouchstoneParser:
             frequencies=frequencies,
             s_matrices=s_matrices,
             z0=z0,
-            freq_unit=tokens[0] if 'tokens' in locals() and tokens else "GHZ",
+            freq_unit=freq_unit,
             format_type=format_type,
             has_noise=len(noise_list) > 0,
             noise_data=noise_list

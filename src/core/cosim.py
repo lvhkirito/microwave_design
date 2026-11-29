@@ -33,6 +33,7 @@ class CoSimulationResult:
     vswr_in: np.ndarray
     vswr_out: np.ndarray
     simulator: str = "abcd_python"
+    s_matrices: Optional[np.ndarray] = None
 
 
 def s_to_abcd(S: np.ndarray, z0: float = 50.0) -> np.ndarray:
@@ -99,7 +100,10 @@ def series_element_abcd(comp_type: str, value: float, omega: float) -> np.ndarra
     if comp_type == "L":
         z = 1j * omega * value
     else:
-        z = -1j / max(1e-18, omega * value)
+        if abs(value) < 1e-18:
+            z = 0.0j
+        else:
+            z = -1j / max(1e-18, omega * value)
     return np.array([[1.0, z], [0.0, 1.0]], dtype=complex)
 
 
@@ -108,7 +112,10 @@ def shunt_element_abcd(comp_type: str, value: float, omega: float) -> np.ndarray
     if comp_type == "C":
         y = 1j * omega * value
     else:
-        y = -1j / max(1e-18, omega * value)
+        if abs(value) < 1e-18:
+            y = 0.0j
+        else:
+            y = -1j / max(1e-18, omega * value)
     return np.array([[1.0, 0.0], [y, 1.0]], dtype=complex)
 
 
@@ -131,7 +138,10 @@ def l_section_abcd(lsec: LSectionResult, freq_hz: float, reverse: bool = False) 
 
 
 def _interpolate_s_matrix(frequencies: np.ndarray, s_matrices: np.ndarray, target_freq: float) -> np.ndarray:
-    """Nội suy tuyến tính theo phần thực/ảo của ma trận S trên lưới tần số."""
+    """
+    Nội suy tuyến tính theo tọa độ cực (Biên độ |S| và Pha liên tục unwrap) trên lưới tần số.
+    Khớp chuẩn nội suy RF CAD (ADS/AWR/Qucs-S SPfile Data='polar' Interpolator='linear').
+    """
     if len(frequencies) == 1:
         return s_matrices[0]
     order = np.argsort(frequencies)
@@ -139,13 +149,44 @@ def _interpolate_s_matrix(frequencies: np.ndarray, s_matrices: np.ndarray, targe
     s_sorted = s_matrices[order]
     f_clamped = float(np.clip(target_freq, freqs_sorted[0], freqs_sorted[-1]))
 
+    exact_idx = int(np.argmin(np.abs(freqs_sorted - f_clamped)))
+    if abs(freqs_sorted[exact_idx] - f_clamped) < 1e-3:
+        return s_sorted[exact_idx]
+
     s_out = np.zeros((2, 2), dtype=complex)
     for r in range(2):
         for c in range(2):
-            re_val = np.interp(f_clamped, freqs_sorted, s_sorted[:, r, c].real)
-            im_val = np.interp(f_clamped, freqs_sorted, s_sorted[:, r, c].imag)
-            s_out[r, c] = complex(re_val, im_val)
+            mags = np.abs(s_sorted[:, r, c])
+            angs = np.unwrap(np.angle(s_sorted[:, r, c]))
+            mag_v = float(np.interp(f_clamped, freqs_sorted, mags))
+            ang_v = float(np.interp(f_clamped, freqs_sorted, angs))
+            s_out[r, c] = mag_v * np.exp(1j * ang_v)
     return s_out
+
+
+def verify_broadband_stability(cosim: CoSimulationResult) -> dict:
+    """
+    Kiểm tra độ ổn định băng rộng của toàn mạch khuếch đại sau phối hợp trên toàn dải quét
+    (Pozar Ví dụ 12.3 trang 575): yêu cầu |S11_tot(f)| < 1 và |S22_tot(f)| < 1 tại mọi tần số.
+    """
+    if cosim.s_matrices is not None and len(cosim.s_matrices) == len(cosim.frequencies):
+        s11_mag = np.abs(cosim.s_matrices[:, 0, 0])
+        s22_mag = np.abs(cosim.s_matrices[:, 1, 1])
+    else:
+        s11_mag = 10.0 ** (cosim.s11_db / 20.0)
+        s22_mag = 10.0 ** (cosim.s22_db / 20.0)
+
+    idx_s11 = int(np.argmax(s11_mag))
+    idx_s22 = int(np.argmax(s22_mag))
+    max_s11 = float(s11_mag[idx_s11])
+    max_s22 = float(s22_mag[idx_s22])
+    return {
+        "is_stable": bool(max_s11 < 1.0 and max_s22 < 1.0),
+        "max_s11_mag": max_s11,
+        "max_s22_mag": max_s22,
+        "worst_freq_s11_hz": float(cosim.frequencies[idx_s11]),
+        "worst_freq_s22_hz": float(cosim.frequencies[idx_s22]),
+    }
 
 
 def _extract_cosim_metrics(freqs: np.ndarray, s_total_list: List[np.ndarray], simulator: str) -> CoSimulationResult:
@@ -180,6 +221,7 @@ def _extract_cosim_metrics(freqs: np.ndarray, s_total_list: List[np.ndarray], si
         vswr_in=np.array(vswr_in_list, dtype=float),
         vswr_out=np.array(vswr_out_list, dtype=float),
         simulator=simulator,
+        s_matrices=np.array(s_total_list, dtype=complex),
     )
 
 
@@ -238,69 +280,26 @@ def run_l_section_cosim(
     n_points: int = 101,
     z0: float = 50.0,
 ) -> CoSimulationResult:
-    """Mô phỏng mạch khuếch đại phối hợp L-section LC qua chuỗi ma trận ABCD."""
+    """
+    Mô phỏng mạch khuếch đại phối hợp L-section LC qua chuỗi ma trận ABCD.
+    Chiều đấu nối vật lý chuẩn (khi synthesize_l_section nhận conj(Z_target)):
+    - Ngõ vào: Port1(Z0) -> comp2 -> comp1 -> Gate (reverse=True)
+    - Ngõ ra: Drain -> comp1 -> comp2 -> Port2(Z0) (reverse=False)
+    """
     if f_start_hz is None:
         f_start_hz = 0.75 * f0_hz
     if f_stop_hz is None:
         f_stop_hz = 1.25 * f0_hz
 
-    # Lưu ý: L-section tổng hợp cho Z_target được thiết kế biến Z_target -> Z0,
-    # nên để biến Z0 -> Z_target (không đảo pha phần ảo), dùng l_section đảo dấu điện kháng nếu cần
-    # hoặc dùng trực tiếp kết quả synthesize_l_section(conj(Z_target)) ở caller;
-    # ở đây l_section_abcd tính đúng hướng cho Z_s* -> Z0 khi truyền conj(z_s) lúc tổng hợp,
-    # hoặc tự động kiểm tra nếu dùng trực tiếp z_s từ caller:
     freqs_sweep = np.linspace(f_start_hz, f_stop_hz, n_points)
     s_arr = np.array(s_matrices, dtype=complex)
     s_totals: List[np.ndarray] = []
 
-    # Kiểm tra chiều biến đổi tối ưu tại f0 (chọn orientation khớp trở kháng mục tiêu nhất)
-    s_f0 = _interpolate_s_matrix(frequencies, s_arr, f0_hz)
-    m_dev_f0 = s_to_abcd(s_f0, z0=z0)
-
-    def _eval_orientation(rev_in: bool, conj_in: bool, rev_out: bool, conj_out: bool) -> float:
-        def _mod(ls: LSectionResult, do_conj: bool) -> LSectionResult:
-            if not do_conj:
-                return ls
-            return LSectionResult(
-                topology=ls.topology,
-                comp1_type="C" if ls.comp1_type == "L" else "L",
-                comp1_value=1.0 / ((2.0 * np.pi * ls.freq_hz) ** 2 * ls.comp1_value),
-                comp2_type="C" if ls.comp2_type == "L" else "L",
-                comp2_value=1.0 / ((2.0 * np.pi * ls.freq_hz) ** 2 * ls.comp2_value),
-                freq_hz=ls.freq_hz,
-            )
-        m_i = l_section_abcd(_mod(in_lsec, conj_in), f0_hz, reverse=rev_in)
-        m_o = l_section_abcd(_mod(out_lsec, conj_out), f0_hz, reverse=rev_out)
-        s_t = abcd_to_s(m_i @ m_dev_f0 @ m_o, z0=z0)
-        return abs(s_t[1, 0]) - 0.5 * (abs(s_t[0, 0]) + abs(s_t[1, 1]))
-
-    # Tìm cấu hình đấu nối vật lý chuẩn cho L-section (cố định trong toàn sweep)
-    best_cfg = max(
-        [(ri, ci, ro, co) for ri in (True, False) for ci in (False, True)
-         for ro in (False, True) for co in (False, True)],
-        key=lambda cfg: _eval_orientation(*cfg),
-    )
-
-    def _prep(ls: LSectionResult, do_conj: bool) -> LSectionResult:
-        if not do_conj:
-            return ls
-        return LSectionResult(
-            topology=ls.topology,
-            comp1_type="C" if ls.comp1_type == "L" else "L",
-            comp1_value=1.0 / ((2.0 * np.pi * ls.freq_hz) ** 2 * ls.comp1_value),
-            comp2_type="C" if ls.comp2_type == "L" else "L",
-            comp2_value=1.0 / ((2.0 * np.pi * ls.freq_hz) ** 2 * ls.comp2_value),
-            freq_hz=ls.freq_hz,
-        )
-
-    eff_in = _prep(in_lsec, best_cfg[1])
-    eff_out = _prep(out_lsec, best_cfg[3])
-
     for f in freqs_sweep:
-        m_in = l_section_abcd(eff_in, f, reverse=best_cfg[0])
+        m_in = l_section_abcd(in_lsec, f, reverse=True)
         s_dev = _interpolate_s_matrix(frequencies, s_arr, f)
         m_dev = s_to_abcd(s_dev, z0=z0)
-        m_out = l_section_abcd(eff_out, f, reverse=best_cfg[2])
+        m_out = l_section_abcd(out_lsec, f, reverse=False)
         s_totals.append(abcd_to_s(m_in @ m_dev @ m_out, z0=z0))
 
     return _extract_cosim_metrics(freqs_sweep, s_totals, simulator="abcd_l_section")
@@ -406,14 +405,14 @@ def generate_qucss_single_stub_schematic(
 <Components>
   <Pac P1 1 80 220 -26 -62 0 1 "1" 1 "{z0:.6g} Ohm" 1 "0 dBm" 0 "{f0_hz/1e9:.6g} GHz" 0 "26.85" 0>
   <GND * 1 80 250 0 0 0 0>
-  <TLIN Stub_In 1 180 290 18 -26 0 1 "{z0:.6g} Ohm" 1 "{l1_mm:.4f} mm" 1 "1" 0 "26.85" 0>
+  <TLIN Stub_In 1 180 290 18 -26 0 1 "{z0:.6g} Ohm" 1 "{l1_mm:.6f} mm" 1 "0 dB" 0 "26.85" 0>
   <R R_Stub_In 1 180 370 15 -26 0 1 "{r_term}" 1 "26.85" 0 "0.0" 0 "0.0" 0 "26.85" 0 "european" 0>
   <GND * 1 180 400 0 0 0 0>
-  <TLIN Line_In 1 260 190 -26 -40 0 0 "{z0:.6g} Ohm" 1 "{d1_mm:.4f} mm" 1 "1" 0 "26.85" 0>
-  <SPfile X1 1 380 190 -26 -58 0 0 "{s2p_filename}" 1 "polar" 0 "linear" 0 "26.85" 0 "open" 0>
+  <TLIN Line_In 1 260 190 -26 -40 0 0 "{z0:.6g} Ohm" 1 "{d1_mm:.6f} mm" 1 "0 dB" 0 "26.85" 0>
+  <SPfile X1 1 380 190 -26 -58 0 0 "{s2p_filename}" 1 "polar" 0 "linear" 0 "open" 0 "2" 0>
   <GND * 1 380 220 0 0 0 0>
-  <TLIN Line_Out 1 500 190 -26 -40 0 0 "{z0:.6g} Ohm" 1 "{d2_mm:.4f} mm" 1 "1" 0 "26.85" 0>
-  <TLIN Stub_Out 1 580 290 18 -26 0 1 "{z0:.6g} Ohm" 1 "{l2_mm:.4f} mm" 1 "1" 0 "26.85" 0>
+  <TLIN Line_Out 1 500 190 -26 -40 0 0 "{z0:.6g} Ohm" 1 "{d2_mm:.6f} mm" 1 "0 dB" 0 "26.85" 0>
+  <TLIN Stub_Out 1 580 290 18 -26 0 1 "{z0:.6g} Ohm" 1 "{l2_mm:.6f} mm" 1 "0 dB" 0 "26.85" 0>
   <R R_Stub_Out 1 580 370 15 -26 0 1 "{r_term}" 1 "26.85" 0 "0.0" 0 "0.0" 0 "26.85" 0 "european" 0>
   <GND * 1 580 400 0 0 0 0>
   <Pac P2 1 680 220 18 -62 0 1 "2" 1 "{z0:.6g} Ohm" 1 "0 dBm" 0 "{f0_hz/1e9:.6g} GHz" 0 "26.85" 0>
@@ -431,6 +430,208 @@ def generate_qucss_single_stub_schematic(
   <580 190 680 190 "" 0 0 0 "">
   <580 190 580 260 "" 0 0 0 "">
   <580 320 580 340 "" 0 0 0 "">
+</Wires>
+<Diagrams>
+</Diagrams>
+<Paintings>
+</Paintings>
+"""
+
+
+def _fmt_lc_qucs_val(comp_type: str, value: float) -> str:
+    """Định dạng giá trị L (nH) / C (pF) chuẩn Qucsator RF."""
+    if comp_type == "L":
+        return f"{value * 1e9:.6f} nH"
+    return f"{value * 1e12:.6f} pF"
+
+
+def _net_lc_line(name: str, comp_type: str, value: float, n1: str, n2: str) -> str:
+    """Sinh 1 dòng netlist Qucsator RF cho phần tử L hoặc C."""
+    val_str = _fmt_lc_qucs_val(comp_type, value)
+    if comp_type == "L":
+        return f'L:{name} {n1} {n2} L="{val_str}"'
+    return f'C:{name} {n1} {n2} C="{val_str}"'
+
+
+def generate_qucss_l_section_netlist(
+    s2p_filename: str,
+    f0_hz: float,
+    in_lsec: LSectionResult,
+    out_lsec: LSectionResult,
+    f_start_hz: Optional[float] = None,
+    f_stop_hz: Optional[float] = None,
+    n_points: int = 101,
+    z0: float = 50.0,
+) -> str:
+    """Sinh netlist chuẩn cho Qucsator RF mô phỏng mạch khuếch đại phối hợp L-Section (LC)."""
+    if f_start_hz is None:
+        f_start_hz = 0.75 * f0_hz
+    if f_stop_hz is None:
+        f_stop_hz = 1.25 * f0_hz
+
+    lines = [
+        "# Qucs-S (Qucsator RF) L-Section LC Amplifier Verification Netlist",
+        f"# Center frequency f0 = {f0_hz/1e9:.4f} GHz, Z0 = {z0:.1f} Ohm",
+        f'Pac:P1 _in gnd Num="1" Z="{z0:.6g} Ohm" P="0 dBm" f="{f0_hz/1e9:.6g} GHz"',
+    ]
+
+    # Ngõ vào: Port1(_in) -> comp2 -> comp1 -> Gate(_gate)
+    if in_lsec.topology == "series_then_shunt":
+        # comp2 = shunt tại _in, comp1 = series từ _in -> _gate
+        if in_lsec.comp2_value > 1e-18:
+            lines.append(_net_lc_line("In_Shunt", in_lsec.comp2_type, in_lsec.comp2_value, "_in", "gnd"))
+        if in_lsec.comp1_value > 1e-18:
+            lines.append(_net_lc_line("In_Series", in_lsec.comp1_type, in_lsec.comp1_value, "_in", "_gate"))
+        else:
+            lines.append('R:In_Short _in _gate R="1e-6 Ohm"')
+    else:
+        # shunt_then_series: comp2 = series từ _in -> _gate, comp1 = shunt tại _gate
+        if in_lsec.comp2_value > 1e-18:
+            lines.append(_net_lc_line("In_Series", in_lsec.comp2_type, in_lsec.comp2_value, "_in", "_gate"))
+        else:
+            lines.append('R:In_Short _in _gate R="1e-6 Ohm"')
+        if in_lsec.comp1_value > 1e-18:
+            lines.append(_net_lc_line("In_Shunt", in_lsec.comp1_type, in_lsec.comp1_value, "_gate", "gnd"))
+
+    lines.append(f'SPfile:DUT _gate _drain gnd File="{s2p_filename}" Data="polar" Interpolator="linear"')
+
+    # Ngõ ra: Drain(_drain) -> comp1 -> comp2 -> Port2(_out)
+    if out_lsec.topology == "series_then_shunt":
+        # comp1 = series từ _drain -> _out, comp2 = shunt tại _out
+        if out_lsec.comp1_value > 1e-18:
+            lines.append(_net_lc_line("Out_Series", out_lsec.comp1_type, out_lsec.comp1_value, "_drain", "_out"))
+        else:
+            lines.append('R:Out_Short _drain _out R="1e-6 Ohm"')
+        if out_lsec.comp2_value > 1e-18:
+            lines.append(_net_lc_line("Out_Shunt", out_lsec.comp2_type, out_lsec.comp2_value, "_out", "gnd"))
+    else:
+        # shunt_then_series: comp1 = shunt tại _drain, comp2 = series từ _drain -> _out
+        if out_lsec.comp1_value > 1e-18:
+            lines.append(_net_lc_line("Out_Shunt", out_lsec.comp1_type, out_lsec.comp1_value, "_drain", "gnd"))
+        if out_lsec.comp2_value > 1e-18:
+            lines.append(_net_lc_line("Out_Series", out_lsec.comp2_type, out_lsec.comp2_value, "_drain", "_out"))
+        else:
+            lines.append('R:Out_Short _drain _out R="1e-6 Ohm"')
+
+    lines.extend([
+        f'Pac:P2 _out gnd Num="2" Z="{z0:.6g} Ohm" P="0 dBm" f="{f0_hz/1e9:.6g} GHz"',
+        f'.SP:SP1 Type="lin" Start="{f_start_hz/1e9:.6g} GHz" Stop="{f_stop_hz/1e9:.6g} GHz" Points="{n_points}" Noise="no"',
+    ])
+    return "\n".join(lines) + "\n"
+
+
+def generate_qucss_l_section_schematic(
+    s2p_filename: str,
+    f0_hz: float,
+    in_lsec: LSectionResult,
+    out_lsec: LSectionResult,
+    f_start_hz: Optional[float] = None,
+    f_stop_hz: Optional[float] = None,
+    n_points: int = 101,
+    z0: float = 50.0,
+) -> str:
+    """Sinh file sơ đồ nguyên lý Qucs-S (.sch) chuẩn cho mạch phối hợp L-Section (LC)."""
+    if f_start_hz is None:
+        f_start_hz = 0.75 * f0_hz
+    if f_stop_hz is None:
+        f_stop_hz = 1.25 * f0_hz
+
+    def _sch_series_comp(name: str, comp_type: str, value: float, cx: int, cy: int) -> str:
+        val_str = _fmt_lc_qucs_val(comp_type, value)
+        if comp_type == "L":
+            return f'  <L {name} 1 {cx} {cy} -26 -40 0 0 "{val_str}" 1 "" 0>'
+        return f'  <C {name} 1 {cx} {cy} -26 -40 0 0 "{val_str}" 1 "" 0 "neutral" 0>'
+
+    def _sch_shunt_comp(name: str, comp_type: str, value: float, cx: int, cy: int) -> str:
+        val_str = _fmt_lc_qucs_val(comp_type, value)
+        if comp_type == "L":
+            return f'  <L {name} 1 {cx} {cy} 17 -26 0 1 "{val_str}" 1 "" 0>'
+        return f'  <C {name} 1 {cx} {cy} 17 -26 0 1 "{val_str}" 1 "" 0 "neutral" 0>'
+
+    comps = [
+        f'  <Pac P1 1 80 220 -26 -62 0 1 "1" 1 "{z0:.6g} Ohm" 1 "0 dBm" 0 "{f0_hz/1e9:.6g} GHz" 0 "26.85" 0>',
+        "  <GND * 1 80 250 0 0 0 0>",
+    ]
+    wires = []
+
+    # Input L-section: Port1(80,190) -> Series@(260,190) [pins 230..290] -> Gate(350,190)
+    if in_lsec.topology == "series_then_shunt":
+        in_ser_t, in_ser_v = in_lsec.comp1_type, in_lsec.comp1_value
+        in_sh_t, in_sh_v = in_lsec.comp2_type, in_lsec.comp2_value
+        in_sh_x = 180
+    else:
+        in_ser_t, in_ser_v = in_lsec.comp2_type, in_lsec.comp2_value
+        in_sh_t, in_sh_v = in_lsec.comp1_type, in_lsec.comp1_value
+        in_sh_x = 320
+
+    if in_ser_v > 1e-18:
+        comps.append(_sch_series_comp("In_Ser", in_ser_t, in_ser_v, 260, 190))
+        wires.append('  <80 190 230 190 "" 0 0 0 "">')
+        wires.append('  <290 190 350 190 "" 0 0 0 "">')
+    else:
+        wires.append('  <80 190 350 190 "" 0 0 0 "">')
+
+    if in_sh_v > 1e-18:
+        comps.append(_sch_shunt_comp("In_Sh", in_sh_t, in_sh_v, in_sh_x, 290))
+        comps.append(f"  <GND * 1 {in_sh_x} 320 0 0 0 0>")
+        wires.append(f'  <{in_sh_x} 190 {in_sh_x} 260 "" 0 0 0 "">')
+
+    # DUT 2-port SPfile
+    comps.append(f'  <SPfile X1 1 380 190 -26 -58 0 0 "{s2p_filename}" 1 "polar" 0 "linear" 0 "open" 0 "2" 0>')
+    comps.append("  <GND * 1 380 220 0 0 0 0>")
+
+    # Output L-section: Drain(410,190) -> Series@(500,190) [pins 470..530] -> Port2(680,190)
+    if out_lsec.topology == "series_then_shunt":
+        out_ser_t, out_ser_v = out_lsec.comp1_type, out_lsec.comp1_value
+        out_sh_t, out_sh_v = out_lsec.comp2_type, out_lsec.comp2_value
+        out_sh_x = 580
+    else:
+        out_ser_t, out_ser_v = out_lsec.comp2_type, out_lsec.comp2_value
+        out_sh_t, out_sh_v = out_lsec.comp1_type, out_lsec.comp1_value
+        out_sh_x = 440
+
+    if out_ser_v > 1e-18:
+        comps.append(_sch_series_comp("Out_Ser", out_ser_t, out_ser_v, 500, 190))
+        wires.append('  <410 190 470 190 "" 0 0 0 "">')
+        wires.append('  <530 190 680 190 "" 0 0 0 "">')
+    else:
+        wires.append('  <410 190 680 190 "" 0 0 0 "">')
+
+    if out_sh_v > 1e-18:
+        comps.append(_sch_shunt_comp("Out_Sh", out_sh_t, out_sh_v, out_sh_x, 290))
+        comps.append(f"  <GND * 1 {out_sh_x} 320 0 0 0 0>")
+        wires.append(f'  <{out_sh_x} 190 {out_sh_x} 260 "" 0 0 0 "">')
+
+    comps.extend([
+        f'  <Pac P2 1 680 220 18 -62 0 1 "2" 1 "{z0:.6g} Ohm" 1 "0 dBm" 0 "{f0_hz/1e9:.6g} GHz" 0 "26.85" 0>',
+        "  <GND * 1 680 250 0 0 0 0>",
+        f'  <.SP SP1 1 100 60 0 60 0 0 "lin" 1 "{f_start_hz/1e9:.6g} GHz" 1 "{f_stop_hz/1e9:.6g} GHz" 1 "{n_points}" 1 "no" 0 "1" 0 "2" 0 "no" 0 "no" 0>',
+    ])
+
+    comps_block = "\n".join(comps)
+    wires_block = "\n".join(wires)
+    return f"""<Qucs Schematic 24.3.2>
+<Properties>
+  <View=0,-60,960,520,1,0,0>
+  <Grid=10,10,1>
+  <DataSet=amplifier_l_section.dat>
+  <DataDisplay=amplifier_l_section.dpl>
+  <OpenDisplay=0>
+  <Script=amplifier_l_section.m>
+  <RunScript=0>
+  <showFrame=0>
+  <FrameText0=Title>
+  <FrameText1=L-Section LC Amplifier>
+  <FrameText2=KTSCT De Tai 9>
+  <FrameText3=f0={f0_hz/1e9:.3f} GHz>
+</Properties>
+<Symbol>
+</Symbol>
+<Components>
+{comps_block}
+</Components>
+<Wires>
+{wires_block}
 </Wires>
 <Diagrams>
 </Diagrams>
@@ -499,18 +700,26 @@ def run_qucss_simulation(netlist_text: str, working_dir: str, timeout_s: float =
 
 
 def export_cosim_s2p_string(cosim: CoSimulationResult, z0: float = 50.0) -> str:
-    """Xuất nội dung Touchstone .s2p (định dạng DB: |S| dB) của mạch sau Co-Simulation."""
+    """Xuất nội dung Touchstone .s2p (định dạng DB: |S| dB và pha độ) của mạch sau Co-Simulation."""
     lines = [
         f"! Matched Amplifier S-parameters ({cosim.simulator})",
         f"# GHZ S DB R {z0:.1f}",
     ]
     for i, f in enumerate(cosim.frequencies):
+        if cosim.s_matrices is not None and i < len(cosim.s_matrices):
+            s_mat = cosim.s_matrices[i]
+            ang11 = float(np.angle(s_mat[0, 0], deg=True))
+            ang21 = float(np.angle(s_mat[1, 0], deg=True))
+            ang12 = float(np.angle(s_mat[0, 1], deg=True))
+            ang22 = float(np.angle(s_mat[1, 1], deg=True))
+        else:
+            ang11 = ang21 = ang12 = ang22 = 0.0
         lines.append(
             f"{f/1e9:10.6f}  "
-            f"{cosim.s11_db[i]:8.3f}   0.000  "
-            f"{cosim.s21_db[i]:8.3f}   0.000  "
-            f"{cosim.s12_db[i]:8.3f}   0.000  "
-            f"{cosim.s22_db[i]:8.3f}   0.000"
+            f"{cosim.s11_db[i]:8.3f} {ang11:8.3f}  "
+            f"{cosim.s21_db[i]:8.3f} {ang21:8.3f}  "
+            f"{cosim.s12_db[i]:8.3f} {ang12:8.3f}  "
+            f"{cosim.s22_db[i]:8.3f} {ang22:8.3f}"
         )
     return "\n".join(lines) + "\n"
 

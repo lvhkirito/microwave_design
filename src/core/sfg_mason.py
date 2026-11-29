@@ -104,34 +104,24 @@ class SignalFlowGraph:
     def compute_graph_determinant(self, loops: List[Loop]) -> complex:
         """
         Tính định thức đồ thị Delta = 1 - sum(L1) + sum(L2) - sum(L3) + ...
-        theo quy tắc Mason.
+        tổng quát cho k vòng bất kỳ đôi một không chạm nhau theo quy tắc Mason.
         """
         n = len(loops)
         if n == 0:
             return complex(1.0, 0.0)
 
-        # sum(L1): tổng độ lợi các vòng lặp riêng lẻ
-        sum_l1 = sum(l.gain for l in loops)
+        node_sets = [set(l.nodes) for l in loops]
 
-        # sum(L2): tổng tích các cặp vòng không chạm nhau
-        sum_l2 = complex(0.0, 0.0)
-        non_touching_pairs: List[Tuple[int, int]] = []
-        for i in range(n):
-            for j in range(i + 1, n):
-                if not loops[i].touches(loops[j]):
-                    non_touching_pairs.append((i, j))
-                    sum_l2 += loops[i].gain * loops[j].gain
+        def _sum_non_touching(start_idx: int, chosen_nodes: Set[str], k_sign: float, prod: complex) -> complex:
+            total = complex(0.0, 0.0)
+            for idx in range(start_idx, n):
+                if not (chosen_nodes & node_sets[idx]):
+                    next_prod = prod * loops[idx].gain
+                    total += k_sign * next_prod
+                    total += _sum_non_touching(idx + 1, chosen_nodes | node_sets[idx], -k_sign, next_prod)
+            return total
 
-        # sum(L3): tổng tích 3 vòng đôi một không chạm nhau
-        sum_l3 = complex(0.0, 0.0)
-        for i, j in non_touching_pairs:
-            for k in range(j + 1, n):
-                if not loops[k].touches(loops[i]) and not loops[k].touches(loops[j]):
-                    sum_l3 += loops[i].gain * loops[j].gain * loops[k].gain
-
-        # Đối với hầu hết đồ thị vi ba, bậc vòng không vượt quá 3
-        delta = complex(1.0, 0.0) - sum_l1 + sum_l2 - sum_l3
-        return delta
+        return complex(1.0, 0.0) + _sum_non_touching(0, set(), -1.0, complex(1.0, 0.0))
 
     def solve_transfer(self, source: str, target: str) -> complex:
         """Tính hàm truyền T = (sum P_k * Delta_k) / Delta bằng công thức Mason."""
@@ -253,14 +243,17 @@ def get_sfg_mason_breakdown(
     gtu_db = calculate_unilateral_transducer_gain(S, gs, gl)
     u_metric = calculate_unilateral_figure_of_merit(S)
 
+    a1_bs = (1.0 - s22 * gl) / sfg_res.delta if abs(sfg_res.delta) >= 1e-15 else complex(np.inf, np.inf)
+
     return {
-        "step_a_nodes": ["a1", "b1", "a2", "b2", "bS", "bL"],
+        "step_a_nodes": ["bS", "a1", "b1", "a2", "b2", "bL"],
         "step_b": {"p1": p1, "l1": l1, "l2": l2, "l3": l3},
         "step_c": {"l1_l2": l1_l2, "delta": sfg_res.delta},
         "step_d": {
             "gamma_in": sfg_res.gamma_in,
             "gamma_out": sfg_res.gamma_out,
             "b2_bs": sfg_res.transfer_b2_bs,
+            "a1_bs": a1_bs,
         },
         "gains": {
             "gt": float(10.0 ** (gt_db / 10.0)) if np.isfinite(gt_db) else 0.0,

@@ -30,38 +30,54 @@ class StabilityResult:
     
     s11: complex
     s22: complex
+    s12: complex = 0.0j
+    s21: complex = 0.0j
 
     def is_source_stable(self, gamma_s: complex) -> bool:
         """
         Kiểm tra giá trị Gamma_S có nằm trong miền ổn định hay không.
         Nếu |S22| < 1, gốc tọa độ Gamma_S = 0 là ổn định.
         """
+        if not np.isfinite(self.RS) or not np.isfinite(self.CS):
+            denom = 1.0 - self.s11 * complex(gamma_s)
+            if abs(denom) < 1e-15:
+                return False
+            gamma_out = self.s22 + (self.s12 * self.s21 * complex(gamma_s)) / denom
+            return bool(abs(gamma_out) < 1.0)
+
         dist = abs(gamma_s - self.CS)
         origin_inside = abs(self.CS) < self.RS
         point_inside = dist < self.RS
 
         if abs(self.s22) < 1.0:
             # Gốc tọa độ thuộc miền ổn định
-            return point_inside if origin_inside else (not point_inside)
+            return bool(point_inside if origin_inside else (not point_inside))
         else:
             # Gốc tọa độ thuộc miền bất ổn định
-            return (not point_inside) if origin_inside else point_inside
+            return bool((not point_inside) if origin_inside else point_inside)
 
     def is_load_stable(self, gamma_l: complex) -> bool:
         """
         Kiểm tra giá trị Gamma_L có nằm trong miền ổn định hay không.
         Nếu |S11| < 1, gốc tọa độ Gamma_L = 0 là ổn định.
         """
+        if not np.isfinite(self.RL) or not np.isfinite(self.CL):
+            denom = 1.0 - self.s22 * complex(gamma_l)
+            if abs(denom) < 1e-15:
+                return False
+            gamma_in = self.s11 + (self.s12 * self.s21 * complex(gamma_l)) / denom
+            return bool(abs(gamma_in) < 1.0)
+
         dist = abs(gamma_l - self.CL)
         origin_inside = abs(self.CL) < self.RL
         point_inside = dist < self.RL
 
         if abs(self.s11) < 1.0:
             # Gốc tọa độ thuộc miền ổn định
-            return point_inside if origin_inside else (not point_inside)
+            return bool(point_inside if origin_inside else (not point_inside))
         else:
             # Gốc tọa độ thuộc miền bất ổn định
-            return (not point_inside) if origin_inside else point_inside
+            return bool((not point_inside) if origin_inside else point_inside)
 
 
 def calculate_stability(S: np.ndarray) -> StabilityResult:
@@ -128,6 +144,8 @@ def calculate_stability(S: np.ndarray) -> StabilityResult:
         CS=CS,
         RS=float(RS),
         s11=s11,
-        s22=s22
+        s22=s22,
+        s12=s12,
+        s21=s21,
     )
 

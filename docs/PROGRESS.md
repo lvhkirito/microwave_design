@@ -20,6 +20,23 @@
 
 ## LOG CHI TIẾT CÁC CÔNG VIỆC ĐÃ HOÀN THÀNH
 
+### [2026-11-29] Kiểm Thử Độc Lập, Chuẩn Hóa Flow Thiết Kế 4 Bước & Vá Lỗi Toàn Diện (Từ gốc `77d44e7`)
+- [x] **Tái cấu trúc luồng UX/UI 4 bước nhân quả (`app.py`):**
+  - Rút gọn Sidebar chỉ còn **Bước 0** (Nạp linh kiện `.s2p`/Preset/Nhập tay & chọn tần số $f_0$ + hộp tóm tắt cấu hình đang chạy), đưa các quyết định thiết kế về đúng vị trí theo trình tự kỹ sư vi ba.
+  - **Tab 1:** Hiển thị bảng `[S]` & Noise đầu vào, bảng Ổn định đầy đủ ($K, |\Delta|, \mu, \mu', C_S/R_S, C_L/R_L$), hệ số $U$ kèm gợi ý & công tắc chọn Song hướng / Đơn hướng, bỏ nhãn `"Steps A → D"` chuyển thành trình tự các bước thực hiện tường minh (bổ sung $L_1 L_2$ và $a_1/b_S$).
+  - **Tab 2:** Bổ sung `suggest_tradeoff_candidates()` trong `src/core/matching.py` đề xuất **dải phương án đánh đổi khả thi (Pareto)** dạng bảng để người dùng chủ động chọn phương án; đồ thị Smith kép mặc định **hiển thị đầy đủ tất cả các họ vòng tròn** (Ổn định có `PathPatch` rỗng ruột đúng hướng, Độ lợi nhiều mức, Nhiễu nhiều mức + $C_F$, Đẳng VSWR) kèm **nhãn thông số ghi trực tiếp ngay trên từng vòng tròn** (`smith_chart.py`, `plotters.py`).
+  - **Tab 3:** Cho chọn kiểu mạch (Single-Stub Open/Short hoặc L-Section LC kèm chọn Nghiệm 1/2) & phiến đế ngay trong tab, hiển thị $Z_0$ động và **vẽ trực tiếp sơ đồ mạch phối hợp** (`create_matching_schematic_figure()` theo mẫu Pozar Fig. 12.22b).
+  - **Tab 4:** Chạy trực tiếp `qucsator_rf` ngay trên Web cho **cả Single-Stub (Open/Short) lẫn L-Section (LC)** (fallback sạch về Python ABCD nếu thiếu Qucs-S), bổ sung bảng đối chiếu sai số tại $f_0$, xuất chuẩn `.sch` / `.net` cho cả 2 kiểu mạch (đã kiểm chứng sạch lỗi qua CLI `qucs-s -n`) và xuất `.s2p` toàn mạch đủ góc pha thật.
+- [x] **Vá toàn bộ lỗi lõi phát hiện tại `77d44e7`:**
+  - Sửa crash thiếu `TouchstoneData` (`app.py`) và bổ sung `RFDevice.get_noise_at_freq()` (`src/core/device.py`).
+  - Sửa 3 lỗi toán học trong `synthesize_l_section()` (`src/core/matching.py`: Pozar Eq. 5.3a `- R_L**2`, $L/C \ge 0$, biên $R_L = Z_0$) và bỏ heuristic đảo $L \leftrightarrow C$ trong `run_l_section_cosim()` (`src/core/cosim.py`).
+  - Sửa `TouchstoneParser.freq_unit` & tự động nhận diện khối Noise Touchstone 1.1 (`src/io/s2p_parser.py`); tổng quát hóa `compute_graph_determinant()` ($k$ vòng bất kỳ, `sfg_mason.py`); thêm fallback $|\Gamma_{\text{in/out}}|<1$ khi $R_{S/L}=\infty$ (`stability.py`).
+- [x] **Kiểm chứng độc lập (`tests/test_independent_audit.py`) & Bộ test cứng đa tần (`tests/test_textbook_benchmarks_strict.py`):**
+  - Viết test cứng theo đúng TDD (RED $\to$ GREEN) khóa chặt thông số sách Pozar Ví dụ 12.2, 12.3 (3–5 GHz, BW 1 dB $\approx 2.5\%$, kiểm tra ổn định tại 3 GHz), 12.4 (3–5 GHz, thiết kế 11 dB, RL $\approx 5\text{ dB}$, BW $\pm 1\text{ dB} \approx 25\%$), 12.5 (4 GHz & dây chêm Hình 12.9b), slide EE5013 (`hxtr6102.s2p`), và `bfp420.s2p` (0.5–6.0 GHz).
+  - Nâng cấp toàn bộ nội suy đa tần sang **tọa độ cực (Polar: $|S|$ + pha liên tục `unwrap`)** trong `cosim.py`, `state.py`, `device.py`, giảm sai lệch toàn dải 3–5 GHz giữa Python ABCD và Qucs-S từ **0.368 dB xuống $< 0.0001\text{ dB}$**.
+  - Bổ sung `verify_broadband_stability()` (`cosim.py`) và tùy chọn giới hạn dải quét trong dải đo `.s2p` trên Tab 4 (`app.py`).
+  - Pass **63/63 Unit Tests (100% GREEN)** bao gồm AST check 0 import `skrf`, đối chiếu `scikit-rf` & `qucsator_rf`, `qucs-s -n` (Single-Stub & L-Section `.sch`), và test headless 4 tab UI Streamlit qua `AppTest`.
+
 ### [2026-11-29] Tái Cấu Trúc Luồng Cốt Lõi (Nhánh `dev`) & Kiểm Chứng Qucs-S
 - [x] **Backup Git (`release` & `dev`):** Khởi tạo Git tại `Project/` (ignore `.refs/` và `/*.pdf`), push nhánh gốc `release` lên `https://github.com/lvhkirito/microwave_design.git` và tách nhánh `dev`.
 - [x] **Hoàn thiện Mô hình I/O Cốt Lõi (Phương án 1 - Tạm ẩn phần mở rộng khỏi UI chính):**

@@ -115,47 +115,62 @@ class RFDevice:
             noise_data=ts_data.noise_data
         )
 
+    def get_noise_at_freq(self, freq_hz: float) -> Optional[NoiseParameter]:
+        """
+        Trả về tham số tạp âm tại freq_hz (nội suy tuyến tính kẹp biên đồng nhất với NoiseParameters).
+        Trả về None nếu thiết bị không có dữ liệu tạp âm.
+        """
+        if not self.has_noise or not self.noise_data:
+            return None
+        if len(self.noise_data) == 1:
+            return self.noise_data[0]
+
+        sorted_noise = sorted(self.noise_data, key=lambda n: n.frequency)
+        n_freqs = np.array([n.frequency for n in sorted_noise], dtype=float)
+        n_fmin = np.array([n.fmin_db for n in sorted_noise], dtype=float)
+        n_gopt = np.array([n.gamma_opt for n in sorted_noise], dtype=complex)
+        n_rn = np.array([n.rn for n in sorted_noise], dtype=float)
+
+        f_clamped = float(np.clip(freq_hz, n_freqs[0], n_freqs[-1]))
+        fmin_val = float(np.interp(f_clamped, n_freqs, n_fmin))
+        gmag_val = float(np.interp(f_clamped, n_freqs, np.abs(n_gopt)))
+        gang_val = float(np.interp(f_clamped, n_freqs, np.unwrap(np.angle(n_gopt))))
+        rn_val = float(np.interp(f_clamped, n_freqs, n_rn))
+
+        return NoiseParameter(
+            frequency=float(freq_hz),
+            fmin_db=fmin_val,
+            gamma_opt=gmag_val * np.exp(1j * gang_val),
+            rn=rn_val,
+        )
+
     def get_parameters_at_frequency(self, freq_hz: float) -> Tuple[np.ndarray, Optional[NoiseParameter]]:
         """
-        Nội suy ma trận S và tham số tạp âm tại một tần số bất kỳ freq_hz.
+        Nội suy cực (Biên độ |S| và Pha liên tục unwrap) ma trận S và tham số tạp âm tại freq_hz.
         Nếu thiết bị chỉ có 1 tần số, trả về ma trận S duy nhất đó.
         """
-        if len(self.frequencies) == 1 or np.isclose(self.frequencies[0], freq_hz):
-            noise_pt = self.noise_data[0] if self.has_noise and self.noise_data else None
-            return self.s_matrices[0], noise_pt
+        if len(self.frequencies) == 1:
+            return self.s_matrices[0], self.get_noise_at_freq(freq_hz)
 
-        # Nội suy S-parameters theo phần thực và phần ảo
+        order = np.argsort(self.frequencies)
+        freqs = self.frequencies[order]
+        mats = self.s_matrices[order]
+
+        exact_idx = int(np.argmin(np.abs(freqs - freq_hz)))
+        if abs(freqs[exact_idx] - freq_hz) < 1e-3:
+            return mats[exact_idx], self.get_noise_at_freq(freq_hz)
+
+        f_clamped = float(np.clip(freq_hz, freqs[0], freqs[-1]))
         s_interp = np.zeros((2, 2), dtype=complex)
         for i in range(2):
             for j in range(2):
-                re_interp = interp1d(self.frequencies, self.s_matrices[:, i, j].real, fill_value="extrapolate")
-                im_interp = interp1d(self.frequencies, self.s_matrices[:, i, j].imag, fill_value="extrapolate")
-                s_interp[i, j] = complex(float(re_interp(freq_hz)), float(im_interp(freq_hz)))
+                mags = np.abs(mats[:, i, j])
+                angs = np.unwrap(np.angle(mats[:, i, j]))
+                mag_v = float(np.interp(f_clamped, freqs, mags))
+                ang_v = float(np.interp(f_clamped, freqs, angs))
+                s_interp[i, j] = mag_v * np.exp(1j * ang_v)
 
-        # Nội suy Noise parameters nếu có
-        noise_interp = None
-        if self.has_noise and len(self.noise_data) >= 2:
-            n_freqs = np.array([n.frequency for n in self.noise_data])
-            n_fmin = np.array([n.fmin_db for n in self.noise_data])
-            n_gmag = np.array([abs(n.gamma_opt) for n in self.noise_data])
-            n_gang = np.unwrap(np.array([np.angle(n.gamma_opt) for n in self.noise_data]))
-            n_rn = np.array([n.rn for n in self.noise_data])
-
-            fmin_val = float(interp1d(n_freqs, n_fmin, fill_value="extrapolate")(freq_hz))
-            gmag_val = float(interp1d(n_freqs, n_gmag, fill_value="extrapolate")(freq_hz))
-            gang_val = float(interp1d(n_freqs, n_gang, fill_value="extrapolate")(freq_hz))
-            rn_val = float(interp1d(n_freqs, n_rn, fill_value="extrapolate")(freq_hz))
-
-            noise_interp = NoiseParameter(
-                frequency=freq_hz,
-                fmin_db=fmin_val,
-                gamma_opt=gmag_val * np.exp(1j * gang_val),
-                rn=rn_val
-            )
-        elif self.has_noise and len(self.noise_data) == 1:
-            noise_interp = self.noise_data[0]
-
-        return s_interp, noise_interp
+        return s_interp, self.get_noise_at_freq(freq_hz)
 
     @staticmethod
     def _parse_val_pair(val1: float, val2: float, format_type: str) -> complex:
