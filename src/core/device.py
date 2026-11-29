@@ -104,6 +104,58 @@ class RFDevice:
         )
 
     @classmethod
+    def from_manual_table(
+        cls,
+        rows: List[dict],
+        z0: float = 50.0,
+        format_type: str = "MA",
+        noise_rows: Optional[List[dict]] = None,
+        rn_is_ohms: bool = False,
+        name: str = "Custom Multi-Freq Transistor",
+    ) -> "RFDevice":
+        """
+        Khởi tạo linh kiện đa tần từ bảng nhập tay (vd. 3, 4, 5 GHz của Pozar Ex 12.3/12.4).
+        Mỗi dòng của `rows` gồm: freq_ghz, s11_a, s11_b, s21_a, s21_b, s12_a, s12_b, s22_a, s22_b.
+        Nếu `rn_is_ohms=True`, tự quy đổi rn = RN / Z0.
+        """
+        if not rows:
+            raise ValueError("Bảng thông số [S] không được để trống.")
+
+        sorted_rows = sorted(rows, key=lambda r: float(r["freq_ghz"]))
+        n_pts = len(sorted_rows)
+        freqs = np.zeros(n_pts, dtype=float)
+        s_mats = np.zeros((n_pts, 2, 2), dtype=complex)
+
+        for idx, row in enumerate(sorted_rows):
+            freqs[idx] = float(row["freq_ghz"]) * 1e9
+            s_mats[idx, 0, 0] = cls._parse_val_pair(float(row["s11_a"]), float(row["s11_b"]), format_type)
+            s_mats[idx, 1, 0] = cls._parse_val_pair(float(row["s21_a"]), float(row["s21_b"]), format_type)
+            s_mats[idx, 0, 1] = cls._parse_val_pair(float(row["s12_a"]), float(row["s12_b"]), format_type)
+            s_mats[idx, 1, 1] = cls._parse_val_pair(float(row["s22_a"]), float(row["s22_b"]), format_type)
+
+        noise_list: List[NoiseParameter] = []
+        if noise_rows:
+            for nr in sorted(noise_rows, key=lambda r: float(r["freq_ghz"])):
+                g_opt = float(nr["gopt_mag"]) * np.exp(1j * np.deg2rad(float(nr["gopt_ang"])))
+                rn_raw = float(nr["rn_val"])
+                rn_norm = (rn_raw / float(z0)) if rn_is_ohms else rn_raw
+                noise_list.append(NoiseParameter(
+                    frequency=float(nr["freq_ghz"]) * 1e9,
+                    fmin_db=float(nr["fmin_db"]),
+                    gamma_opt=g_opt,
+                    rn=rn_norm,
+                ))
+
+        return cls(
+            name=name,
+            z0=float(z0),
+            frequencies=freqs,
+            s_matrices=s_mats,
+            has_noise=len(noise_list) > 0,
+            noise_data=noise_list,
+        )
+
+    @classmethod
     def from_touchstone_data(cls, ts_data: TouchstoneData, name: Optional[str] = None) -> 'RFDevice':
         """Khởi tạo linh kiện từ dữ liệu parser Touchstone .s2p."""
         return cls(

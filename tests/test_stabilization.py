@@ -9,7 +9,7 @@ Verifies:
    - Series Resistor at Output (Drain/Collector)
    - Shunt Resistor at Output
 3. Optimization to find minimal resistor value for target K >= 1.05 with minimum gain penalty.
-4. Real-world validation with conditionally stable BFP420 at 2.4 GHz (K = 0.942 -> K = 1.10).
+4. Validation with the conditionally stable Pozar Ex 12.2 GaN HEMT at 1.9 GHz (K = 0.383 -> K = 1.10).
 """
 
 import os
@@ -42,14 +42,13 @@ def test_s_to_z_and_y_conversion():
     np.testing.assert_allclose(S_rec_y, S, rtol=1e-6, atol=1e-7)
 
 
-def test_stabilize_bfp420_at_24ghz():
-    """Kiểm tra ổn định hóa transistor thực tế BFP420 tại 2.4 GHz (K ban đầu = 0.942)."""
+def test_stabilize_pozar_ex12_2_at_19ghz():
+    """Kiểm tra ổn định hóa GaN HEMT Pozar Ví dụ 12.2 tại 1.9 GHz (K ban đầu = 0.383)."""
     from src.core.stabilization import stabilize_device
 
-    file_path = os.path.join(DATA_DIR, "bfp420.s2p")
+    file_path = os.path.join(DATA_DIR, "pozar_ex12_2.s2p")
     data = TouchstoneParser(file_path).parse()
-    idx_24 = np.argmin(np.abs(data.frequencies - 2.4e9))
-    S_orig = data.s_matrices[idx_24]
+    S_orig = data.s_matrices[0]
 
     # Kiểm tra K ban đầu < 1
     stab_orig = calculate_stability(S_orig)

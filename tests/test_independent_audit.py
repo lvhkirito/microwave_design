@@ -2,7 +2,7 @@
 Independent Audit & Acceptance Test Suite for Đề Tài 9 (Project/, dev branch).
 Verifies every criterion in the approved plan:
   1. Zero scikit-rf (skrf) imports in Project/src/ and Project/app.py (AST check).
-  2. Cross-verification of BFP420 (2.4 GHz, K<1) & HXTR6102 (2.5 GHz, K>1) across
+  2. Cross-verification of Pozar Ex 12.5 (4 GHz, trade-off) & Ex 12.3 (4 GHz, conjugate) across
      DAG, Python ABCD Co-Sim, scikit-rf cascade, and Qucs-S (qucsator_rf).
   3. Manual RFDevice input (MA, DB, RI formats) with Z0 = 75 Ohm through DAG & qucsator_rf.
   4. L-Section math across all impedance regimes (R_L > Z0, R_L < Z0, R_L == Z0)
@@ -61,14 +61,14 @@ def test_zero_skrf_imports_in_src_and_app():
 @pytest.mark.parametrize(
     "s2p_file,f0_hz,mode,stub_type",
     [
-        ("bfp420.s2p", 2.4e9, "tradeoff", "open"),
-        ("bfp420.s2p", 2.4e9, "tradeoff", "short"),
-        ("hxtr6102.s2p", 2.5e9, "conjugate", "open"),
-        ("hxtr6102.s2p", 2.5e9, "conjugate", "short"),
+        ("pozar_ex12_5.s2p", 4.0e9, "tradeoff", "open"),
+        ("pozar_ex12_5.s2p", 4.0e9, "tradeoff", "short"),
+        ("pozar_ex12_3.s2p", 4.0e9, "conjugate", "open"),
+        ("pozar_ex12_3.s2p", 4.0e9, "conjugate", "short"),
     ],
 )
-def test_bfp420_and_hxtr6102_cross_verification_cosim_qucs_skrf(s2p_file, f0_hz, mode, stub_type):
-    """Cross-verify DAG, ABCD Co-Sim, scikit-rf cascade, and Qucs-S (qucsator_rf) on real transistors."""
+def test_pozar_cross_verification_cosim_qucs_skrf(s2p_file, f0_hz, mode, stub_type):
+    """Cross-verify DAG, ABCD Co-Sim, scikit-rf cascade, and Qucs-S (qucsator_rf) on the Pozar Ex 12.3 / 12.5 transistors."""
     from src.io.s2p_parser import TouchstoneParser
     from src.pipeline.dag_engine import execute_core_dag
     from src.core.cosim import generate_qucss_single_stub_netlist, run_qucss_simulation
@@ -78,9 +78,9 @@ def test_bfp420_and_hxtr6102_cross_verification_cosim_qucs_skrf(s2p_file, f0_hz,
         s2p_path=s2p_path,
         target_freq_hz=f0_hz,
         design_mode=mode,
-        max_nf_db=1.6,
-        max_vswr_in=2.0,
-        max_vswr_out=1.5,
+        max_nf_db=2.2,
+        max_vswr_in=3.5,
+        max_vswr_out=2.0,
         matching_type="single_stub",
         stub_type=stub_type,
         run_cosim=True,
@@ -265,25 +265,25 @@ def test_tradeoff_candidates_and_boundary_cases():
     from src.core.matching import suggest_tradeoff_candidates
     from src.pipeline.dag_engine import execute_core_dag
 
-    # 1. Pareto range on BFP420 @ 2.4 GHz (K < 1)
-    ts_bfp = TouchstoneParser(os.path.join(DATA_DIR, "bfp420.s2p")).parse()
-    S_24 = ts_bfp.s_matrices[5]
-    n_24 = min(ts_bfp.noise_data, key=lambda n: abs(n.frequency - 2.4e9))
+    # 1. Pareto range on Pozar Ex 12.5 @ 4 GHz
+    ts_lna = TouchstoneParser(os.path.join(DATA_DIR, "pozar_ex12_5.s2p")).parse()
+    S_lna = ts_lna.s_matrices[0]
+    n_lna = ts_lna.noise_data[0]
     cands = suggest_tradeoff_candidates(
-        S=S_24,
-        f_min_db=n_24.fmin_db,
-        gamma_opt=n_24.gamma_opt,
-        rn=n_24.rn,
-        max_nf_db=1.8,
-        max_vswr_in=2.5,
+        S=S_lna,
+        f_min_db=n_lna.fmin_db,
+        gamma_opt=n_lna.gamma_opt,
+        rn=n_lna.rn,
+        max_nf_db=2.2,
+        max_vswr_in=3.0,
         max_vswr_out=2.0,
         bilateral=True,
     )
     assert len(cands) >= 3
     for c in cands:
         assert c.feasible is True
-        assert c.nf_db <= 1.8 + 1e-3
-        assert c.vswr_in <= 2.5 + 1e-3
+        assert c.nf_db <= 2.2 + 1e-3
+        assert c.vswr_in <= 3.0 + 1e-3
         assert c.vswr_out <= 2.0 + 1e-3
         assert c.label != ""
 
@@ -314,24 +314,24 @@ def test_tradeoff_candidates_and_boundary_cases():
 
     # 4. Unilateral <-> Bilateral toggle
     st_bi = execute_core_dag(
-        s2p_path=os.path.join(DATA_DIR, "bfp420.s2p"),
-        target_freq_hz=2.4e9,
+        s2p_path=os.path.join(DATA_DIR, "pozar_ex12_5.s2p"),
+        target_freq_hz=4.0e9,
         design_mode="tradeoff",
         bilateral=True,
-        max_nf_db=1.6,
-        max_vswr_in=2.0,
+        max_nf_db=2.2,
+        max_vswr_in=3.5,
         max_vswr_out=1.5,
     )
     st_uni = execute_core_dag(
-        s2p_path=os.path.join(DATA_DIR, "bfp420.s2p"),
-        target_freq_hz=2.4e9,
+        s2p_path=os.path.join(DATA_DIR, "pozar_ex12_5.s2p"),
+        target_freq_hz=4.0e9,
         design_mode="tradeoff",
         bilateral=False,
-        max_nf_db=1.6,
-        max_vswr_in=2.0,
+        max_nf_db=2.2,
+        max_vswr_in=3.5,
         max_vswr_out=1.5,
     )
-    assert st_bi.stability.K < 1.0
+    assert st_bi.stability.K > 1.0
     assert np.isinf(st_uni.stability.K)
     assert st_bi.achieved_gt_db != st_uni.achieved_gt_db
 
@@ -440,8 +440,8 @@ def test_s2p_parser_and_phase_export():
         assert np.isclose(parsed.noise_data[1].fmin_db, 1.7)
 
     st = execute_core_dag(
-        s2p_path=os.path.join(DATA_DIR, "hxtr6102.s2p"),
-        target_freq_hz=2.5e9,
+        s2p_path=os.path.join(DATA_DIR, "pozar_ex12_3.s2p"),
+        target_freq_hz=4.0e9,
         design_mode="conjugate",
         run_cosim=True,
         cosim_points=5,
@@ -467,10 +467,19 @@ def test_smith_annotations_shading_and_matching_schematic():
     from src.pipeline.dag_engine import execute_core_dag
     from src.viz.plotters import create_dual_smith_chart_figure, create_matching_schematic_figure
 
-    # 1. Stability shading on BFP420 @ 6.0 GHz (inside-stable load circle)
-    ts_bfp = TouchstoneParser(os.path.join(DATA_DIR, "bfp420.s2p")).parse()
-    stab_60 = calculate_stability(ts_bfp.s_matrices[9])
-    assert stab_60.is_load_stable(stab_60.CL) is True
+    # 1. Stability shading: (a) Pozar Ex 12.2 (stable region outside the circle) and
+    #    (b) a synthetic S-matrix (not from a datasheet) whose load circle encloses the origin (inside-stable).
+    ts_122 = TouchstoneParser(os.path.join(DATA_DIR, "pozar_ex12_2.s2p")).parse()
+    stab_122 = calculate_stability(ts_122.s_matrices[0])
+    assert stab_122.is_load_stable(0j) is True
+    assert stab_122.is_load_stable(stab_122.CL) is False
+    S_syn = np.array([
+        [0.16635236365788647 - 0.4396270094352216j, -0.2576914859201553 - 0.21402344426308653j],
+        [0.554778285303789 + 2.744796892545531j, -0.37588897605249194 - 0.19210940878830052j],
+    ], dtype=complex)
+    stab_syn = calculate_stability(S_syn)
+    assert abs(stab_syn.CL) < stab_syn.RL
+    assert stab_syn.is_load_stable(stab_syn.CL) is True
 
     # 2. Direct circle annotations on Pozar Ex 12.5
     ts_125 = TouchstoneParser(os.path.join(DATA_DIR, "pozar_ex12_5.s2p")).parse()
@@ -526,10 +535,21 @@ def test_streamlit_app_headless_all_workflows():
                 return w
         raise AssertionError(f"Widget containing '{label_substr}' not found")
 
-    # 1. Default load (BFP420, Mode A Pareto proposals, Single-Stub Open)
+    # 1. Default load (first preset, Mode A Pareto proposals, Single-Stub Open)
     at = AppTest.from_file(app_path, default_timeout=35)
     at.run()
     assert not at.exception, f"Default load exception: {at.exception}"
+
+    # Math must be well-formed for KaTeX: no inline code/backticks inside $...$, no whitespace before closing $
+    import re as _re
+    for el in list(at.markdown) + list(at.caption) + list(at.success) + list(at.warning) + list(at.info) + list(at.error):
+        txt = el.value
+        for m in _re.finditer(r"(?<!\\)\$([^$\n]+?)(?<!\\)\$", txt):
+            inner = m.group(1)
+            assert "`" not in inner, f"Backtick inside math: {txt!r}"
+            assert not inner.endswith(" "), f"Whitespace before closing $: {txt!r}"
+    assert not any(r"\Gamma_{\text{in}} = $" in m.value for m in at.markdown)
+    assert any(r"\angle" in m.value and "P_1" in m.value for m in at.markdown), "SFG step 2 must render polar values as KaTeX"
 
     # Verify Tab 1 no longer displays "Step A" / "Steps A"
     all_md = " ".join(m.value for m in at.markdown)
@@ -547,17 +567,25 @@ def test_streamlit_app_headless_all_workflows():
     _find_widget(at.selectbox, "Kiểu mạch phối hợp").set_value("L-Section (L-C tập trung)").run()
     assert not at.exception, f"L-Section switch exception: {at.exception}"
 
-    # 4. Switch back to Bilateral + Conjugate on HXTR6102 and Pozar 12.2 (K < 1)
+    # 4. Switch back to Bilateral + Conjugate on Pozar 12.2 (K < 1)
     _find_widget(at.radio, "Chọn mô hình phân tích").set_value("Song hướng (Bilateral: S12 ≠ 0)").run()
     _find_widget(at.radio, "Chiến lược chọn điểm").set_value("Phối hợp liên hợp cực đại (Conjugate Match)").run()
-    _find_widget(at.sidebar.selectbox, "Chọn bộ dữ liệu").set_value("Avago HXTR6102 (BJT Slide EE5013, 2.5 GHz + Noise)").run()
-    assert not at.exception, f"HXTR6102 exception: {at.exception}"
     _find_widget(at.sidebar.selectbox, "Chọn bộ dữ liệu").set_value("Pozar Ví dụ 12.2 (GaN HEMT 1.9 GHz, K < 1)").run()
     assert not at.exception, f"Pozar 12.2 exception: {at.exception}"
 
-    # 5. Switch to Manual [S] input with Z0 = 75 Ohm and Noise enabled
+    # 4b. Test Pozar Ex 12.4 Specified Gain + Single Pozar Smith Chart + Zoom
+    _find_widget(at.sidebar.selectbox, "Chọn bộ dữ liệu").set_value("Pozar Ví dụ 12.4 (FET 3-5 GHz, Unilateral S12=0)").run()
+    _find_widget(at.radio, "Chiến lược chọn điểm").set_value("Thiết kế theo Độ lợi chỉ định (Specified Gain)").run()
+    _find_widget(at.radio, "Chế độ hiển thị Đồ thị Smith").set_value("Gộp chung 1 Đồ thị Smith").run()
+    _find_widget(at.slider, "Zoom In / Zoom Out").set_value(1.5).run()
+    assert not at.exception, f"Pozar 12.4 Specified Gain + Single Smith Zoom exception: {at.exception}"
+
+    # 5. Switch to Manual [S] input (single-freq & multi-freq table) with Z0 = 75 Ohm and Noise enabled
     _find_widget(at.sidebar.radio, "Phương thức nhập").set_value("Nhập tay thông số [S]").run()
     _find_widget(at.sidebar.number_input, "Z0").set_value(75.0).run()
     _find_widget(at.sidebar.checkbox, "Noise").set_value(True).run()
     assert not at.exception, f"Manual [S] Z0=75 + Noise exception: {at.exception}"
+    _find_widget(at.sidebar.radio, "Số điểm tần số nhập").set_value("Bảng đa tần (nhiều tần số)").run()
+    assert not at.exception, f"Manual [S] multi-freq table exception: {at.exception}"
+
 

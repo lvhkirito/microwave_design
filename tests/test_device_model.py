@@ -85,27 +85,23 @@ def test_device_manual_input_db_and_ri_format():
 
 
 def test_device_from_touchstone_and_interpolation():
-    """Kiểm tra khởi tạo RFDevice từ TouchstoneData và nội suy tần số tự do."""
+    """Kiểm tra khởi tạo RFDevice từ TouchstoneData và nội suy tần số tự do (Pozar Ví dụ 12.3, 3-5 GHz)."""
     from src.io.s2p_parser import TouchstoneParser
     from src.core.device import RFDevice
 
-    file_path = os.path.join(DATA_DIR, "bfp420.s2p")
-    parser = TouchstoneParser(file_path)
-    ts_data = parser.parse()
+    file_path = os.path.join(DATA_DIR, "pozar_ex12_3.s2p")
+    ts_data = TouchstoneParser(file_path).parse()
 
     dev = RFDevice.from_touchstone_data(ts_data)
-    assert len(dev.frequencies) == 10
-    assert dev.has_noise is True
+    assert len(dev.frequencies) == 3
+    assert dev.has_noise is False
 
-    # 1. Truy vấn đúng tại điểm tần số có sẵn (2.4 GHz)
-    S_24, noise_24 = dev.get_parameters_at_frequency(2.4e9)
-    assert np.isclose(np.abs(S_24[0, 0]), 0.46, atol=1e-2)
-    assert np.isclose(noise_24.fmin_db, 1.25, atol=1e-2)
+    # 1. Truy vấn đúng tại điểm tần số có sẵn (4 GHz): S11 = 0.72∠-116°, S21 = 2.60∠76°
+    S_4, _ = dev.get_parameters_at_frequency(4.0e9)
+    assert np.isclose(np.abs(S_4[0, 0]), 0.72, atol=1e-2)
+    assert np.isclose(np.abs(S_4[1, 0]), 2.60, atol=1e-2)
 
-    # 2. Truy vấn tại tần số nằm giữa các điểm lưới (ví dụ 2.7 GHz - nội suy)
-    S_27, noise_27 = dev.get_parameters_at_frequency(2.7e9)
-    # |S21| tại 2.4 GHz là 5.8, tại 3.0 GHz là 4.7 => tại 2.7 GHz phải nằm trong khoảng (4.7, 5.8)
-    assert 4.7 < np.abs(S_27[1, 0]) < 5.8
-    # Fmin tại 2.4 GHz là 1.25 dB, tại 3.0 GHz là 1.40 dB => tại 2.7 GHz phải nằm trong khoảng (1.25, 1.40)
-    assert 1.25 < noise_27.fmin_db < 1.40
-
+    # 2. Truy vấn tại tần số nằm giữa các điểm lưới (3.5 GHz - nội suy cực)
+    S_35, _ = dev.get_parameters_at_frequency(3.5e9)
+    # |S21| tại 3 GHz là 2.86, tại 4 GHz là 2.60 => tại 3.5 GHz phải nằm trong khoảng (2.60, 2.86)
+    assert 2.60 < np.abs(S_35[1, 0]) < 2.86

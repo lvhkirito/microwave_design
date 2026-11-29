@@ -22,6 +22,7 @@ from src.core.circles import calculate_input_output_vswr
 from src.core.matching import (
     calculate_conjugate_match,
     optimize_gain_noise_vswr_tradeoff,
+    design_for_specified_gain,
     synthesize_single_stub,
     synthesize_l_section,
     _compute_noise_figure_db,
@@ -77,8 +78,9 @@ def execute_core_dag(
     s2p_path: Optional[str] = None,
     device: Optional[RFDevice] = None,
     target_freq_hz: Optional[float] = None,
-    design_mode: str = "conjugate",  # 'conjugate', 'tradeoff', 'manual'
+    design_mode: str = "conjugate",  # 'conjugate', 'tradeoff', 'specified_gain', 'manual'
     bilateral: bool = True,
+    target_gain_db: Optional[float] = None,
     max_nf_db: Optional[float] = None,
     max_vswr_in: float = 2.0,
     max_vswr_out: float = 2.0,
@@ -178,6 +180,16 @@ def execute_core_dag(
         chosen_gs, chosen_gl, feasible = tr.gamma_s, tr.gamma_l, tr.feasible
         if not tr.feasible:
             warnings.append(tr.note)
+    elif design_mode == "specified_gain":
+        if target_gain_db is None:
+            raise ValueError("Chế độ specified_gain yêu cầu truyền target_gain_db.")
+        sg_cands = design_for_specified_gain(s_raw, target_gain_db=float(target_gain_db), bilateral=bilateral)
+        if not sg_cands:
+            raise ValueError("Không thể tổng hợp nghiệm cho độ lợi chỉ định.")
+        picked_sg = sg_cands[0]
+        chosen_gs, chosen_gl, feasible = picked_sg.gamma_s, picked_sg.gamma_l, picked_sg.feasible
+        if not feasible:
+            warnings.append(picked_sg.note)
     elif design_mode == "manual":
         if manual_gamma_s is None or manual_gamma_l is None:
             raise ValueError("Chế độ manual yêu cầu truyền cả manual_gamma_s và manual_gamma_l.")
@@ -189,12 +201,13 @@ def execute_core_dag(
     else:
         raise ValueError(f"Chế độ thiết kế không hợp lệ: {design_mode}")
 
-    # 4. Rút gọn SFG Mason (Steps A -> D) & 4 độ lợi & VSWR tại điểm đã chọn
-    sfg_bd = get_sfg_mason_breakdown(s_eff, chosen_gs, chosen_gl)
-    v_in, v_out = calculate_input_output_vswr(s_eff, chosen_gs, chosen_gl, bilateral=True)
+    # 4. Rút gọn SFG Mason & đánh giá 4 độ lợi, U và VSWR trên LINH KIỆN THẬT (s_raw, giữ S12 != 0 nếu có)
+    # để phản ánh đúng độ lợi thực tế GT và biên sai số đơn hướng U (Pozar Ex. 12.5).
+    sfg_bd = get_sfg_mason_breakdown(s_raw, chosen_gs, chosen_gl)
+    v_in, v_out = calculate_input_output_vswr(s_raw, chosen_gs, chosen_gl, bilateral=True)
     achieved_gt_db = float(sfg_bd["gains"]["gt_db"])
     if gamma_ms is not None and gamma_ml is not None:
-        mag_bd = get_sfg_mason_breakdown(s_eff, gamma_ms, gamma_ml)
+        mag_bd = get_sfg_mason_breakdown(s_raw, gamma_ms, gamma_ml)
         mag_db = float(mag_bd["gains"]["gt_db"])
 
     achieved_nf_db: Optional[float] = None
@@ -303,13 +316,11 @@ def execute_core_dag(
         execution_trace=state.execution_trace + (trace_match,),
     )
 
-    # 6. Co-Simulation mạch khép kín (ABCD)
+    # 6. Co-Simulation mạch khép kín (ABCD) — luôn mô phỏng trên ma trận [S] THẬT của linh kiện
     if run_cosim:
         f_start = max(1e6, f0 * (1.0 - cosim_span_ratio))
         f_stop = f0 * (1.0 + cosim_span_ratio)
         s_mats = state.s_data.s_matrices.copy()
-        if not bilateral:
-            s_mats[:, 0, 1] = 0.0 + 0.0j
 
         cosim_res = None
         if matching_type == "single_stub":

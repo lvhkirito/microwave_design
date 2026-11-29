@@ -1,8 +1,0 @@
-! Agilent / HP HXTR-6102 Low-Noise Bipolar Transistor at 2.5 GHz
-! VCE = 10 V, IC = 4 mA, Z0 = 50 Ohm
-! Reference: Slide Bai giang Tieng Viet trang 56-59 (Thiet ke Khuech dai.pdf)
-# GHz S MA R 50
-2.5  0.570 -163.0  2.646 59.0  0.042 25.0  0.760 -50.0
-! NOISE PARAMETERS
-! Freq(GHz)  Fmin(dB)  |Gamma_opt|  ang(Gamma_opt)  rn
-2.5  1.8  0.412  104.0  0.276

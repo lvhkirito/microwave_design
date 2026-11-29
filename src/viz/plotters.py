@@ -1,5 +1,5 @@
 """
-Matplotlib Plotters for RF Amplifier Design Tool (Đề tài 9 Core).
+Matplotlib Plotters for RF Amplifier Design Tool.
 Provides side-by-side Smith Charts (with Stability, Gain, Noise & VSWR circles),
 Device Frequency Sweeps, and Closed-Loop Co-Simulation Responses (Python ABCD + Qucs-S).
 Pure Python & Matplotlib, NO external RF library dependency.
@@ -14,6 +14,262 @@ from src.core.stability import StabilityResult
 from src.core.circles import Circle, NoiseCircle
 from src.core.cosim import CoSimulationResult
 from src.io.s2p_parser import TouchstoneData
+
+
+def _plot_smith_plane_layers(
+    smith: SmithChart,
+    stab: StabilityResult,
+    include_source: bool,
+    include_load: bool,
+    source_gain_circles: Optional[List[Tuple[Circle, str]]] = None,
+    load_gain_circles: Optional[List[Tuple[Circle, str]]] = None,
+    noise_circles: Optional[List[Tuple[NoiseCircle, str]]] = None,
+    source_vswr_circles: Optional[List[Tuple[Circle, str]]] = None,
+    load_vswr_circles: Optional[List[Tuple[Circle, str]]] = None,
+    gamma_s_chosen: Optional[complex] = None,
+    gamma_l_chosen: Optional[complex] = None,
+    gamma_ms: Optional[complex] = None,
+    gamma_ml: Optional[complex] = None,
+    gamma_opt: Optional[complex] = None,
+    show_stability: bool = True,
+    candidate_points_s: Optional[List[Tuple[complex, str]]] = None,
+    candidate_points_l: Optional[List[Tuple[complex, str]]] = None,
+    clip_stability: bool = True,
+) -> None:
+    """Vẽ các lớp vòng tròn & điểm thiết kế lên một mặt phẳng SmithChart (dùng chung cho chế độ Gộp 1 & Tách 2)."""
+    prefix_s = "S: " if (include_source and include_load) else ""
+    prefix_l = "L: " if (include_source and include_load) else ""
+
+    # Đăng ký trước toàn bộ điểm mốc để nhãn vòng tròn không đè lên ngôi sao hay điểm ứng viên
+    for flag, pt in (
+        (include_source, gamma_opt),
+        (include_source, gamma_ms),
+        (include_load, gamma_ml),
+        (include_source, gamma_s_chosen),
+        (include_load, gamma_l_chosen),
+    ):
+        if flag and pt is not None:
+            smith.reserve_point(pt)
+    if include_source and candidate_points_s:
+        for g_pt, _ in candidate_points_s:
+            if abs(g_pt) < 1.0:
+                smith.reserve_point(g_pt)
+    if include_load and candidate_points_l:
+        for g_pt, _ in candidate_points_l:
+            if abs(g_pt) < 1.0:
+                smith.reserve_point(g_pt)
+
+    # Ưu tiên đặt đường kẻ dẫn cho điểm chọn chính (ΓS, ΓL) và mốc đặc biệt trước để dây dẫn ngắn và rõ nhất
+    if include_source and gamma_s_chosen is not None:
+        smith.plot_point(
+            gamma_s_chosen,
+            label=f"$\\Gamma_S$ ({abs(gamma_s_chosen):.2f}∠{np.angle(gamma_s_chosen, deg=True):.0f}°)",
+            color='#b45309', marker='*', markersize=13,
+            label_offset=(-0.05, -0.05),
+        )
+    if include_load and gamma_l_chosen is not None:
+        smith.plot_point(
+            gamma_l_chosen,
+            label=f"$\\Gamma_L$ ({abs(gamma_l_chosen):.2f}∠{np.angle(gamma_l_chosen, deg=True):.0f}°)",
+            color='#dc2626', marker='*', markersize=13,
+            label_offset=(0.05, -0.04 if not include_source else 0.05),
+        )
+    if include_source and gamma_opt is not None:
+        smith.plot_point(
+            gamma_opt,
+            label="$\\Gamma_{opt}$",
+            color='#059669', marker='^', markersize=8,
+            label_offset=(-0.08, 0.05),
+        )
+    if include_source and gamma_ms is not None:
+        smith.plot_point(
+            gamma_ms,
+            label="$\\Gamma_{MS}$",
+            color='#1d4ed8', marker='D', markersize=7,
+            label_offset=(-0.06, 0.06),
+        )
+    if include_load and gamma_ml is not None:
+        smith.plot_point(
+            gamma_ml,
+            label="$\\Gamma_{ML}$",
+            color='#7c3aed', marker='D', markersize=7,
+            label_offset=(0.06, 0.06),
+        )
+
+    if include_source and show_stability and not np.isinf(stab.RS) and 0 < stab.RS < 20.0:
+        smith.plot_circle(
+            stab.CS, stab.RS, color='#ef4444', linewidth=2.0,
+            label=f"Ổn định Nguồn (CS={abs(stab.CS):.2f}, RS={stab.RS:.2f})",
+            annotate_text=f"{prefix_s}Ổn định S",
+            annotate_angle_deg=220.0,
+            clip_to_unit_disk=clip_stability,
+        )
+        smith.fill_stability_region(stab.CS, stab.RS, is_inside_stable=stab.is_source_stable(stab.CS))
+
+    if include_load and show_stability and not np.isinf(stab.RL) and 0 < stab.RL < 20.0:
+        stab_l_color = '#b91c1c' if include_source else '#ef4444'
+        stab_l_ls = '--' if include_source else '-'
+        smith.plot_circle(
+            stab.CL, stab.RL, color=stab_l_color, linestyle=stab_l_ls, linewidth=2.0,
+            label=f"Ổn định Tải (CL={abs(stab.CL):.2f}, RL={stab.RL:.2f})",
+            annotate_text=f"{prefix_l}Ổn định L",
+            annotate_angle_deg=140.0 if include_source else 220.0,
+            clip_to_unit_disk=clip_stability,
+        )
+        smith.fill_stability_region(stab.CL, stab.RL, is_inside_stable=stab.is_load_stable(stab.CL))
+
+    if include_source and source_gain_circles:
+        colors_gs = ['#2563eb', '#0284c7', '#0369a1', '#1d4ed8']
+        gs_angles = [135.0, 210.0, 45.0, -145.0]
+        for idx, (circ, lbl) in enumerate(source_gain_circles):
+            if 0 < circ.radius < 10.0:
+                smith.plot_circle(
+                    circ.center, circ.radius,
+                    color=colors_gs[idx % len(colors_gs)], linestyle='--',
+                    linewidth=1.5, label=lbl,
+                    annotate_text=lbl,
+                    annotate_angle_deg=gs_angles[idx % len(gs_angles)],
+                )
+
+    if include_load and load_gain_circles:
+        colors_gl = ['#8b5cf6', '#7c3aed', '#6d28d9', '#5b21b6']
+        gl_angles = [-45.0 if include_source else 35.0, 20.0 if include_source else -35.0, -110.0, 115.0]
+        for idx, (circ, lbl) in enumerate(load_gain_circles):
+            if 0 < circ.radius < 10.0:
+                smith.plot_circle(
+                    circ.center, circ.radius,
+                    color=colors_gl[idx % len(colors_gl)], linestyle='--' if not include_source else '-.',
+                    linewidth=1.5, label=lbl,
+                    annotate_text=lbl,
+                    annotate_angle_deg=gl_angles[idx % len(gl_angles)],
+                )
+
+    if include_source and noise_circles:
+        colors_nf = ['#10b981', '#059669', '#047857', '#065f46']
+        nf_angles = [125.0, 200.0, 65.0, 260.0]
+        for idx, (n_circ, lbl) in enumerate(noise_circles):
+            if 0 < n_circ.radius < 10.0:
+                smith.plot_circle(
+                    n_circ.center, n_circ.radius,
+                    color=colors_nf[idx % len(colors_nf)], linestyle='-.',
+                    linewidth=1.5, label=lbl,
+                    annotate_text=lbl,
+                    annotate_angle_deg=nf_angles[idx % len(nf_angles)],
+                )
+        first_valid_nc = next((nc for nc, _ in noise_circles if 0 < nc.radius < 10.0), None)
+        if first_valid_nc is not None and abs(first_valid_nc.center) < 0.98:
+            smith.plot_point(
+                first_valid_nc.center,
+                label="$C_F$",
+                color='#047857', marker='+', markersize=7,
+                label_offset=(-0.09, -0.07),
+            )
+
+    if include_source and source_vswr_circles:
+        colors_vs = ['#d97706', '#f59e0b', '#b45309']
+        vs_angles = [165.0, -135.0, 95.0]
+        for idx, (v_circ, lbl) in enumerate(source_vswr_circles):
+            if 0 < v_circ.radius < 10.0:
+                smith.plot_circle(
+                    v_circ.center, v_circ.radius,
+                    color=colors_vs[idx % len(colors_vs)], linestyle=':',
+                    linewidth=1.8, label=lbl,
+                    annotate_text=lbl,
+                    annotate_angle_deg=vs_angles[idx % len(vs_angles)],
+                )
+
+    if include_load and load_vswr_circles:
+        # Phân biệt màu VSWR_out (xanh ngọc) với VSWR_in (cam) khi gộp chung 1 mặt phẳng
+        colors_vl = ['#0d9488', '#0f766e', '#115e59'] if include_source else ['#d97706', '#f59e0b', '#b45309']
+        vl_angles = [-75.0, 15.0, -145.0]
+        for idx, (v_circ, lbl) in enumerate(load_vswr_circles):
+            if 0 < v_circ.radius < 10.0:
+                smith.plot_circle(
+                    v_circ.center, v_circ.radius,
+                    color=colors_vl[idx % len(colors_vl)], linestyle=':',
+                    linewidth=1.8, label=lbl,
+                    annotate_text=lbl,
+                    annotate_angle_deg=vl_angles[idx % len(vl_angles)],
+                )
+
+    if include_source and candidate_points_s:
+        for idx, (g_pt, tag) in enumerate(candidate_points_s):
+            if abs(g_pt) < 1.0:
+                is_same_chosen = (gamma_s_chosen is not None and abs(g_pt - gamma_s_chosen) < 0.008)
+                smith.plot_point(
+                    g_pt,
+                    label=None if is_same_chosen else f"{prefix_s}{tag}",
+                    color='#6366f1', marker='o', markersize=5.0,
+                    label_offset=(-0.05 if idx % 2 else 0.04, -0.05 if idx % 2 else 0.04),
+                )
+
+    if include_load and candidate_points_l:
+        for idx, (g_pt, tag) in enumerate(candidate_points_l):
+            if abs(g_pt) < 1.0:
+                is_same_chosen = (gamma_l_chosen is not None and abs(g_pt - gamma_l_chosen) < 0.008)
+                smith.plot_point(
+                    g_pt,
+                    label=None if is_same_chosen else f"{prefix_l}{tag}",
+                    color='#8b5cf6' if include_source else '#6366f1',
+                    marker='s' if include_source else 'o', markersize=5.0,
+                    label_offset=(0.05 if idx % 2 else -0.05, -0.05),
+                )
+
+
+def create_single_smith_chart_figure(
+    stab: StabilityResult,
+    source_gain_circles: Optional[List[Tuple[Circle, str]]] = None,
+    load_gain_circles: Optional[List[Tuple[Circle, str]]] = None,
+    noise_circles: Optional[List[Tuple[NoiseCircle, str]]] = None,
+    source_vswr_circles: Optional[List[Tuple[Circle, str]]] = None,
+    load_vswr_circles: Optional[List[Tuple[Circle, str]]] = None,
+    gamma_s_chosen: Optional[complex] = None,
+    gamma_l_chosen: Optional[complex] = None,
+    gamma_ms: Optional[complex] = None,
+    gamma_ml: Optional[complex] = None,
+    gamma_opt: Optional[complex] = None,
+    show_stability: bool = True,
+    candidate_points_s: Optional[List[Tuple[complex, str]]] = None,
+    candidate_points_l: Optional[List[Tuple[complex, str]]] = None,
+    zoom_level: float = 1.0,
+    zoom_center: complex = 0.0j,
+) -> plt.Figure:
+    """
+    Tạo 1 đồ thị Smith gộp chung (chuẩn sách Pozar: Fig. 12.6, 12.8a, 12.9a)
+    hiển thị cả vòng tròn phía Nguồn (ΓS) và phía Tải (ΓL) trên cùng mặt phẳng,
+    có hỗ trợ Zoom In / Zoom Out quanh tâm bất kỳ.
+    """
+    fig, ax = plt.subplots(figsize=(9.2, 9.4), subplot_kw={'aspect': 'equal'})
+    fig.subplots_adjust(left=0.05, right=0.95, top=0.92, bottom=0.21)
+    title_zoom = f" (Zoom {zoom_level:.1f}×)" if abs(zoom_level - 1.0) > 1e-3 else ""
+    smith = SmithChart(
+        ax=ax,
+        title=f"Đồ Thị Smith Tổng Hợp (Nguồn $\\Gamma_S$ & Tải $\\Gamma_L$ — Chuẩn Pozar){title_zoom}",
+        zoom_level=zoom_level,
+        zoom_center=zoom_center,
+    )
+    _plot_smith_plane_layers(
+        smith=smith,
+        stab=stab,
+        include_source=True,
+        include_load=True,
+        source_gain_circles=source_gain_circles,
+        load_gain_circles=load_gain_circles,
+        noise_circles=noise_circles,
+        source_vswr_circles=source_vswr_circles,
+        load_vswr_circles=load_vswr_circles,
+        gamma_s_chosen=gamma_s_chosen,
+        gamma_l_chosen=gamma_l_chosen,
+        gamma_ms=gamma_ms,
+        gamma_ml=gamma_ml,
+        gamma_opt=gamma_opt,
+        show_stability=show_stability,
+        candidate_points_s=candidate_points_s,
+        candidate_points_l=candidate_points_l,
+        clip_stability=(zoom_level >= 0.99),
+    )
+    ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.04), fontsize=8, ncol=3, frameon=True)
+    return fig
 
 
 def create_dual_smith_chart_figure(
@@ -31,178 +287,62 @@ def create_dual_smith_chart_figure(
     show_stability: bool = True,
     candidate_points_s: Optional[List[Tuple[complex, str]]] = None,
     candidate_points_l: Optional[List[Tuple[complex, str]]] = None,
+    zoom_level: float = 1.0,
+    zoom_center_s: complex = 0.0j,
+    zoom_center_l: complex = 0.0j,
 ) -> plt.Figure:
     """
-    Tạo hình ảnh 2 đồ thị Smith cạnh nhau:
-    - Bên trái: Mặt phẳng Nguồn (Source Plane - Gamma_S)
-    - Bên phải: Mặt phẳng Tải (Load Plane - Gamma_L)
-    Hiển thị đồng thời vòng tròn ổn định, đẳng độ lợi, đẳng nhiễu và đẳng VSWR
-    kèm chú thích thông số trực tiếp ngay trên từng vòng tròn.
+    Tạo hình ảnh 2 đồ thị Smith cạnh nhau (Nguồn ΓS | Tải ΓL) kèm chú thích trực tiếp
+    và hỗ trợ Zoom In / Zoom Out độc lập quanh tâm từng mặt phẳng.
     """
-    fig, (ax_s, ax_l) = plt.subplots(1, 2, figsize=(15, 7.6), subplot_kw={'aspect': 'equal'})
+    fig, (ax_s, ax_l) = plt.subplots(1, 2, figsize=(15, 8.2), subplot_kw={'aspect': 'equal'})
+    fig.subplots_adjust(left=0.04, right=0.96, top=0.90, bottom=0.22, wspace=0.14)
+    title_zoom = f" [Zoom {zoom_level:.1f}×]" if abs(zoom_level - 1.0) > 1e-3 else ""
 
-    # 1. Mặt phẳng Nguồn (Source Plane)
-    smith_s = SmithChart(ax=ax_s, title="Mặt phẳng Nguồn (Source Plane: $\\Gamma_S$)")
+    smith_s = SmithChart(
+        ax=ax_s,
+        title=f"Mặt phẳng Nguồn (Source Plane: $\\Gamma_S$){title_zoom}",
+        zoom_level=zoom_level,
+        zoom_center=zoom_center_s,
+    )
+    _plot_smith_plane_layers(
+        smith=smith_s,
+        stab=stab,
+        include_source=True,
+        include_load=False,
+        source_gain_circles=source_gain_circles,
+        noise_circles=noise_circles,
+        source_vswr_circles=source_vswr_circles,
+        gamma_s_chosen=gamma_s_chosen,
+        gamma_ms=gamma_ms,
+        gamma_opt=gamma_opt,
+        show_stability=show_stability,
+        candidate_points_s=candidate_points_s,
+        clip_stability=(zoom_level >= 0.99),
+    )
+    ax_s.legend(loc='upper center', bbox_to_anchor=(0.5, -0.05), fontsize=8, ncol=2, frameon=True)
 
-    if show_stability and not np.isinf(stab.RS) and 0 < stab.RS < 20.0:
-        smith_s.plot_circle(
-            stab.CS, stab.RS, color='#ef4444', linewidth=2.0,
-            label=f"Ổn định Nguồn (CS={abs(stab.CS):.2f}, RS={stab.RS:.2f})",
-            annotate_text="Ổn định S",
-            annotate_angle_deg=220.0,
-        )
-        inside_stable_s = stab.is_source_stable(stab.CS)
-        smith_s.fill_stability_region(stab.CS, stab.RS, is_inside_stable=inside_stable_s)
+    smith_l = SmithChart(
+        ax=ax_l,
+        title=f"Mặt phẳng Tải (Load Plane: $\\Gamma_L$){title_zoom}",
+        zoom_level=zoom_level,
+        zoom_center=zoom_center_l,
+    )
+    _plot_smith_plane_layers(
+        smith=smith_l,
+        stab=stab,
+        include_source=False,
+        include_load=True,
+        load_gain_circles=load_gain_circles,
+        load_vswr_circles=load_vswr_circles,
+        gamma_l_chosen=gamma_l_chosen,
+        gamma_ml=gamma_ml,
+        show_stability=show_stability,
+        candidate_points_l=candidate_points_l,
+        clip_stability=(zoom_level >= 0.99),
+    )
+    ax_l.legend(loc='upper center', bbox_to_anchor=(0.5, -0.05), fontsize=8, ncol=2, frameon=True)
 
-    if source_gain_circles:
-        colors_gs = ['#2563eb', '#0284c7', '#0369a1', '#1d4ed8']
-        gs_angles = [35.0, -35.0, 145.0, -145.0]
-        for idx, (circ, lbl) in enumerate(source_gain_circles):
-            if 0 < circ.radius < 10.0:
-                smith_s.plot_circle(
-                    circ.center, circ.radius,
-                    color=colors_gs[idx % len(colors_gs)], linestyle='--',
-                    linewidth=1.5, label=lbl,
-                    annotate_text=lbl,
-                    annotate_angle_deg=gs_angles[idx % len(gs_angles)],
-                )
-
-    if noise_circles:
-        colors_nf = ['#10b981', '#059669', '#047857', '#065f46']
-        nf_angles = [125.0, 200.0, 65.0, 260.0]
-        for idx, (n_circ, lbl) in enumerate(noise_circles):
-            if 0 < n_circ.radius < 10.0:
-                smith_s.plot_circle(
-                    n_circ.center, n_circ.radius,
-                    color=colors_nf[idx % len(colors_nf)], linestyle='-.',
-                    linewidth=1.5, label=lbl,
-                    annotate_text=lbl,
-                    annotate_angle_deg=nf_angles[idx % len(nf_angles)],
-                )
-        # Đánh dấu tâm vòng tròn nhiễu chính CF (như Pozar Fig. 12.22a)
-        first_valid_nc = next((nc for nc, _ in noise_circles if 0 < nc.radius < 10.0), None)
-        if first_valid_nc is not None and abs(first_valid_nc.center) < 0.98:
-            smith_s.plot_point(
-                first_valid_nc.center,
-                label="$C_F$",
-                color='#047857', marker='+', markersize=7,
-                label_offset=(-0.09, -0.07),
-            )
-
-    if source_vswr_circles:
-        colors_vs = ['#f59e0b', '#d97706', '#b45309']
-        vs_angles = [-75.0, -120.0, 85.0]
-        for idx, (v_circ, lbl) in enumerate(source_vswr_circles):
-            if 0 < v_circ.radius < 10.0:
-                smith_s.plot_circle(
-                    v_circ.center, v_circ.radius,
-                    color=colors_vs[idx % len(colors_vs)], linestyle=':',
-                    linewidth=1.9, label=lbl,
-                    annotate_text=lbl,
-                    annotate_angle_deg=vs_angles[idx % len(vs_angles)],
-                )
-
-    if candidate_points_s:
-        for idx, (g_pt, tag) in enumerate(candidate_points_s):
-            if abs(g_pt) < 1.0:
-                smith_s.plot_point(
-                    g_pt,
-                    label=tag,
-                    color='#6366f1', marker='o', markersize=5.5,
-                    label_offset=(0.025, -0.045 if idx % 2 else 0.03),
-                )
-
-    if gamma_opt is not None:
-        smith_s.plot_point(
-            gamma_opt,
-            label=f"$\\Gamma_{{opt}}$",
-            color='#059669', marker='^', markersize=8,
-            label_offset=(-0.10, 0.04),
-        )
-    if gamma_ms is not None:
-        smith_s.plot_point(
-            gamma_ms,
-            label=f"$\\Gamma_{{MS}}$",
-            color='#2563eb', marker='D', markersize=7,
-            label_offset=(0.03, 0.04),
-        )
-    if gamma_s_chosen is not None:
-        smith_s.plot_point(
-            gamma_s_chosen,
-            label=f"$\\Gamma_S$ ({abs(gamma_s_chosen):.2f}∠{np.angle(gamma_s_chosen, deg=True):.0f}°)",
-            color='#d97706', marker='*', markersize=13,
-            label_offset=(0.04, -0.06),
-        )
-
-    ax_s.legend(loc='lower center', bbox_to_anchor=(0.5, -0.25), fontsize=8, ncol=2)
-
-    # 2. Mặt phẳng Tải (Load Plane)
-    smith_l = SmithChart(ax=ax_l, title="Mặt phẳng Tải (Load Plane: $\\Gamma_L$)")
-
-    if show_stability and not np.isinf(stab.RL) and 0 < stab.RL < 20.0:
-        smith_l.plot_circle(
-            stab.CL, stab.RL, color='#ef4444', linewidth=2.0,
-            label=f"Ổn định Tải (CL={abs(stab.CL):.2f}, RL={stab.RL:.2f})",
-            annotate_text="Ổn định L",
-            annotate_angle_deg=220.0,
-        )
-        inside_stable_l = stab.is_load_stable(stab.CL)
-        smith_l.fill_stability_region(stab.CL, stab.RL, is_inside_stable=inside_stable_l)
-
-    if load_gain_circles:
-        colors_gl = ['#8b5cf6', '#7c3aed', '#6d28d9', '#5b21b6']
-        gl_angles = [35.0, -35.0, 145.0, -145.0]
-        for idx, (circ, lbl) in enumerate(load_gain_circles):
-            if 0 < circ.radius < 10.0:
-                smith_l.plot_circle(
-                    circ.center, circ.radius,
-                    color=colors_gl[idx % len(colors_gl)], linestyle='--',
-                    linewidth=1.5, label=lbl,
-                    annotate_text=lbl,
-                    annotate_angle_deg=gl_angles[idx % len(gl_angles)],
-                )
-
-    if load_vswr_circles:
-        colors_vl = ['#f59e0b', '#d97706', '#b45309']
-        vl_angles = [-75.0, -120.0, 85.0]
-        for idx, (v_circ, lbl) in enumerate(load_vswr_circles):
-            if 0 < v_circ.radius < 10.0:
-                smith_l.plot_circle(
-                    v_circ.center, v_circ.radius,
-                    color=colors_vl[idx % len(colors_vl)], linestyle=':',
-                    linewidth=1.9, label=lbl,
-                    annotate_text=lbl,
-                    annotate_angle_deg=vl_angles[idx % len(vl_angles)],
-                )
-
-    if candidate_points_l:
-        for idx, (g_pt, tag) in enumerate(candidate_points_l):
-            if abs(g_pt) < 1.0:
-                smith_l.plot_point(
-                    g_pt,
-                    label=tag,
-                    color='#6366f1', marker='o', markersize=5.5,
-                    label_offset=(0.025, -0.045 if idx % 2 else 0.03),
-                )
-
-    if gamma_ml is not None:
-        smith_l.plot_point(
-            gamma_ml,
-            label=f"$\\Gamma_{{ML}}$",
-            color='#7c3aed', marker='D', markersize=7,
-            label_offset=(0.03, 0.04),
-        )
-    if gamma_l_chosen is not None:
-        smith_l.plot_point(
-            gamma_l_chosen,
-            label=f"$\\Gamma_L$ ({abs(gamma_l_chosen):.2f}∠{np.angle(gamma_l_chosen, deg=True):.0f}°)",
-            color='#dc2626', marker='*', markersize=13,
-            label_offset=(0.04, -0.06),
-        )
-
-    ax_l.legend(loc='lower center', bbox_to_anchor=(0.5, -0.25), fontsize=8, ncol=2)
-
-    plt.tight_layout()
     return fig
 
 

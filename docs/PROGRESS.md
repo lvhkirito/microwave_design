@@ -35,7 +35,19 @@
   - Viết test cứng theo đúng TDD (RED $\to$ GREEN) khóa chặt thông số sách Pozar Ví dụ 12.2, 12.3 (3–5 GHz, BW 1 dB $\approx 2.5\%$, kiểm tra ổn định tại 3 GHz), 12.4 (3–5 GHz, thiết kế 11 dB, RL $\approx 5\text{ dB}$, BW $\pm 1\text{ dB} \approx 25\%$), 12.5 (4 GHz & dây chêm Hình 12.9b), slide EE5013 (`hxtr6102.s2p`), và `bfp420.s2p` (0.5–6.0 GHz).
   - Nâng cấp toàn bộ nội suy đa tần sang **tọa độ cực (Polar: $|S|$ + pha liên tục `unwrap`)** trong `cosim.py`, `state.py`, `device.py`, giảm sai lệch toàn dải 3–5 GHz giữa Python ABCD và Qucs-S từ **0.368 dB xuống $< 0.0001\text{ dB}$**.
   - Bổ sung `verify_broadband_stability()` (`cosim.py`) và tùy chọn giới hạn dải quét trong dải đo `.s2p` trên Tab 4 (`app.py`).
-  - Pass **63/63 Unit Tests (100% GREEN)** bao gồm AST check 0 import `skrf`, đối chiếu `scikit-rf` & `qucsator_rf`, `qucs-s -n` (Single-Stub & L-Section `.sch`), và test headless 4 tab UI Streamlit qua `AppTest`.
+- [x] **Khớp tuyệt đối 4 bài toán sách Pozar (Ex 12.2–12.5) & Nâng cấp Đồ thị Smith (`plan_fix_problem_conditions.md`):**
+  - Bổ sung `design_for_specified_gain()` (`matching.py`) & chế độ `Thiết kế theo Độ lợi chỉ định (Specified Gain)` trong `dag_engine.py` và Tab 2 (`app.py`), chọn điểm tối thiểu phản xạ ($|C| - R$) đạt đúng cấu hình Pozar Ex 12.4 ($G_S=2\text{ dB}, G_L\approx 1\text{ dB}, \text{BW } \pm 1\text{ dB} \approx 25\%, \text{RL}_{\text{in}} \approx 5\text{ dB}$).
+  - Tách biệt rạch ròi **giả định thiết kế đơn hướng** ($S_{12}=0$ dùng cho vòng tròn và chọn $\Gamma_S, \Gamma_L$) khỏi **mô phỏng vật lý song hướng** ($S_{12}\neq 0$ thật của linh kiện dùng cho Mason SFG và ABCD/Qucs-S Co-Sim ở Tab 4), tái hiện chính xác sai lệch $G_{TU} = 8.53\text{ dB}$ vs $G_T = 8.36\text{ dB}$ trong Pozar Ex 12.5.
+  - Bổ sung `RFDevice.from_manual_table()` (`device.py`) hỗ trợ bảng nhập tay đa tần (`st.data_editor`) & đơn vị nhiễu $R_N$ ($\Omega$) hoặc $r_n$ (chuẩn hóa); bổ sung bảng ổn định đa tần ở Tab 1 và `calculate_cosim_bandwidth_and_rl()` (`RL_in`, `RL_out`, `BW 1-dB`, `BW ±1 dB`) ở Tab 4.
+  - Bổ sung `create_single_smith_chart_figure()` (gộp 1 mặt phẳng chuẩn Pozar) + chuyển đổi qua lại `1 Đồ thị gộp ↔ 2 Đồ thị tách`, điều khiển `Zoom In / Zoom Out (0.5× – 5.0×)` & `Tâm phóng to` thuần `numpy`/`matplotlib` (`smith_chart.py`, `plotters.py`, `app.py`).
+  - Triển khai bộ định tuyến nhãn bằng đường kẻ dẫn chống chồng lấn (`add_callout()`, `_score_callout_candidate()` trong `smith_chart.py`), chống trùng nhãn cho điểm đang chọn và tách màu `VSWR_in` / `VSWR_out` (`plotters.py`, `app.py`), kèm test TDD kiểm tra pixel bounding-box giao cắt $= 0$.
+- [x] **Ghi chú đối chiếu mạch phối hợp với sách (đưa vào báo cáo, KHÔNG chỉnh code):**
+  - Ex 12.4 (Fig 12.8b): sách `d1/l1=0.179λ/0.100λ`, `d2/l2=0.045λ/0.432λ`; app `0.1811λ/0.0986λ`, `0.2596λ/0.0694λ`.
+  - Nguyên nhân ngõ ra: bài stub có 2 nghiệm (`d=0.2604λ,l=0.0666λ` và `d=0.0452λ,l=0.4334λ`), cả hai đều cho đúng $\Gamma_L=0.217\angle70^\circ$ (kiểm chứng ABCD). App chọn nghiệm stub ngắn nhất, sách chọn nghiệm kia (giả thuyết: ưu tiên băng rộng, chưa đo).
+  - Ngõ vào lệch ~0.002λ do sách đọc đồ thị Smith ($\Gamma_S=0.333\angle120^\circ$) so với app ($0.336\angle120^\circ$).
+  - Ex 12.5 (Fig 12.9b): khớp sách (`0.226/0.144/0.250/0.136`) khi dùng điểm thiết kế của sách.
+- [x] **Loại bỏ dữ liệu ngoài sách (`bfp420.s2p`, `hxtr6102.s2p`) khỏi preset & bộ test:** chỉ giữ 4 bộ dữ liệu chuẩn Pozar Ví dụ 12.2–12.5 + chế độ tải `.s2p` / nhập tay `[S]`.
+  - Pass **67/67 Unit Tests (100% GREEN)** bao gồm AST check 0 import `skrf`, đối chiếu `scikit-rf` & `qucsator_rf`, `qucs-s -n` (Single-Stub & L-Section `.sch`), bộ test cứng 4 ví dụ Pozar, kiểm chứng không chồng nhãn Smith, định dạng công thức KaTeX chuẩn trên UI, và test headless `AppTest` đầy đủ mọi luồng mới.
 
 ### [2026-11-29] Tái Cấu Trúc Luồng Cốt Lõi (Nhánh `dev`) & Kiểm Chứng Qucs-S
 - [x] **Backup Git (`release` & `dev`):** Khởi tạo Git tại `Project/` (ignore `.refs/` và `/*.pdf`), push nhánh gốc `release` lên `https://github.com/lvhkirito/microwave_design.git` và tách nhánh `dev`.

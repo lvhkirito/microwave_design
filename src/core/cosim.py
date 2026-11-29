@@ -189,6 +189,42 @@ def verify_broadband_stability(cosim: CoSimulationResult) -> dict:
     }
 
 
+def calculate_cosim_bandwidth_and_rl(cosim: CoSimulationResult, f0_hz: float) -> dict:
+    """
+    Tính Input/Output Return Loss tại f0 và băng thông tương đối (1-dB từ đỉnh và ±1 dB quanh f0)
+    theo chuẩn đánh giá của Pozar Ví dụ 12.3 (BW 1-dB ≈ 2.5%) & Ví dụ 12.4 (BW ±1 dB ≈ 25%).
+    """
+    freqs = cosim.frequencies
+    s21 = cosim.s21_db
+    idx_f0 = int(np.argmin(np.abs(freqs - f0_hz)))
+
+    rl_in_db = float(-cosim.s11_db[idx_f0])
+    rl_out_db = float(-cosim.s22_db[idx_f0])
+    g_f0 = float(s21[idx_f0])
+
+    def _contiguous_bw_pct(mask: np.ndarray) -> float:
+        if not mask[idx_f0]:
+            return 0.0
+        lo = idx_f0
+        while lo > 0 and mask[lo - 1]:
+            lo -= 1
+        hi = idx_f0
+        while hi < len(freqs) - 1 and mask[hi + 1]:
+            hi += 1
+        return float(100.0 * (freqs[hi] - freqs[lo]) / f0_hz)
+
+    bw_1db_pct = _contiguous_bw_pct(s21 >= (g_f0 - 1.0))
+    bw_pm1db_pct = _contiguous_bw_pct(np.abs(s21 - g_f0) <= 1.0)
+
+    return {
+        "rl_in_db": rl_in_db,
+        "rl_out_db": rl_out_db,
+        "gain_at_f0_db": g_f0,
+        "bw_1db_pct": bw_1db_pct,
+        "bw_pm1db_pct": bw_pm1db_pct,
+    }
+
+
 def _extract_cosim_metrics(freqs: np.ndarray, s_total_list: List[np.ndarray], simulator: str) -> CoSimulationResult:
     """Chuyển danh sách S_total(f) thành CoSimulationResult."""
     s11_db, s21_db, s12_db, s22_db = [], [], [], []

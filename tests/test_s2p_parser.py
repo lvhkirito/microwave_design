@@ -74,24 +74,20 @@ def test_parse_noise_block_pozar_ex12_5():
     assert np.isclose(noise.rn, 0.40, atol=1e-2)
 
 
-def test_parse_broadband_bfp420():
-    """Kiểm tra đọc file quét dải rộng nhiều tần số bfp420.s2p."""
+def test_parse_broadband_pozar_ex12_3():
+    """Kiểm tra đọc file quét dải tần nhiều điểm pozar_ex12_3.s2p (3-5 GHz)."""
     from src.io.s2p_parser import TouchstoneParser
 
-    file_path = os.path.join(DATA_DIR, "bfp420.s2p")
-    parser = TouchstoneParser(file_path)
-    data = parser.parse()
+    file_path = os.path.join(DATA_DIR, "pozar_ex12_3.s2p")
+    data = TouchstoneParser(file_path).parse()
 
-    # 10 điểm tần số từ 0.5 GHz đến 6.0 GHz
-    assert len(data.frequencies) == 10
-    assert np.isclose(data.frequencies[0], 0.5e9)
-    assert np.isclose(data.frequencies[-1], 6.0e9)
+    # 3 điểm tần số: 3, 4, 5 GHz
+    assert len(data.frequencies) == 3
+    assert np.isclose(data.frequencies[0], 3.0e9)
+    assert np.isclose(data.frequencies[-1], 5.0e9)
 
     # Đối chiếu toàn bộ mảng ma trận S với skrf
     ntwk = rf.Network(file_path)
     np.testing.assert_allclose(data.s_matrices, ntwk.s, rtol=1e-4, atol=1e-5)
 
-    # Kiểm tra noise parameters có 7 điểm tần số
-    assert data.has_noise is True
-    assert len(data.noise_data) == 7
-
+    assert data.has_noise is False

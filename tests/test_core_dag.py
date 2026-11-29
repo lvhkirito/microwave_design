@@ -1,5 +1,5 @@
 """
-TDD Tests for Unified Core Dataflow DAG Pipeline & HXTR6102 Benchmark.
+TDD Tests for Unified Core Dataflow DAG Pipeline (Pozar Ex 12.3 / 12.5 benchmarks).
 Verifies immutable DesignState, frequency interpolation, manual override, and DAG execution.
 """
 
@@ -10,30 +10,28 @@ import pytest
 DATA_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
 
 
-def test_dag_pipeline_hxtr6102_conjugate_and_tradeoff():
-    """HXTR6102 at 2.5 GHz must match EE5013 Lecture canonical results across DAG pipeline."""
+def test_dag_pipeline_pozar_conjugate_and_tradeoff():
+    """Pozar Ex 12.3 (conjugate) and Ex 12.5 (Gain-Noise-VSWR trade-off) across the DAG pipeline."""
     from src.pipeline.dag_engine import execute_core_dag
 
-    s2p_path = os.path.join(DATA_DIR, "hxtr6102.s2p")
-
-    # 1. Conjugate Match mode
+    # 1. Conjugate Match mode: Pozar Ex 12.3 @ 4 GHz (K = 1.19, GT,max = 16.71 dB)
     state_cm = execute_core_dag(
-        s2p_path=s2p_path,
-        target_freq_hz=2.5e9,
+        s2p_path=os.path.join(DATA_DIR, "pozar_ex12_3.s2p"),
+        target_freq_hz=4.0e9,
         design_mode="conjugate",
         matching_type="single_stub",
         stub_type="open",
         run_cosim=True,
     )
     assert state_cm.stability.is_unconditionally_stable is True
-    assert np.isclose(state_cm.stability.K, 1.142, atol=0.01)
-    assert np.isclose(state_cm.achieved_gt_db, 15.70, atol=0.5)
+    assert np.isclose(state_cm.stability.K, 1.19, atol=0.01)
+    assert np.isclose(state_cm.achieved_gt_db, 16.71, atol=0.05)
     assert state_cm.co_simulation is not None
 
-    # 2. Mode A Constrained Trade-off (Gain - Noise - VSWR)
+    # 2. Mode A Constrained Trade-off (Gain - Noise - VSWR): Pozar Ex 12.5 @ 4 GHz
     state_lna = execute_core_dag(
-        s2p_path=s2p_path,
-        target_freq_hz=2.5e9,
+        s2p_path=os.path.join(DATA_DIR, "pozar_ex12_5.s2p"),
+        target_freq_hz=4.0e9,
         design_mode="tradeoff",
         max_nf_db=2.2,
         max_vswr_in=3.5,

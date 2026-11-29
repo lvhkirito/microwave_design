@@ -638,3 +638,141 @@ def suggest_tradeoff_candidates(
         bilateral=bilateral, n_angles=n_angles,
     )]
 
+
+@dataclass
+class SpecifiedGainCandidate:
+    """Phương án phân bổ độ lợi (GS, GL) cho bài toán Độ lợi chỉ định (Pozar Ex. 12.4)."""
+    gs_db: float
+    gl_db: float
+    gamma_s: complex
+    gamma_l: complex
+    gtu_db: float
+    gt_db: float
+    vswr_in: float
+    vswr_out: float
+    rl_in_db: float
+    feasible: bool
+    label: str = ""
+    note: str = ""
+
+
+def design_for_specified_gain(
+    S: np.ndarray,
+    target_gain_db: float,
+    bilateral: bool = False,
+) -> List[SpecifiedGainCandidate]:
+    """
+    Tổng hợp dải phương án cho bài toán Thiết kế theo Độ lợi chỉ định (Pozar Sec. 12.3, Ex. 12.4):
+      - Tính G0 = |S21|^2, GS,max, GL,max, GTU,max.
+      - Phân bổ (GS, GL) sao cho GS + G0 + GL = G_target (với 0 <= GS < GS,max, 0 <= GL < GL,max).
+      - Trên mỗi vòng tròn đẳng độ lợi, chọn điểm gần tâm đồ thị Smith nhất (|C| - R)
+        để tối thiểu phản xạ và tối đa băng thông (Pozar tr. 577-579).
+    """
+    from src.core.stability import calculate_stability
+    from src.core.circles import calculate_unilateral_gain_circles, calculate_input_output_vswr
+    from src.core.power_gains import (
+        calculate_unilateral_gains,
+        calculate_transducer_gain,
+        calculate_unilateral_transducer_gain,
+    )
+
+    S_phys = np.array(S, dtype=complex)
+    S_des = S_phys.copy()
+    if not bilateral:
+        S_des[0, 1] = 0.0 + 0.0j
+
+    stab = calculate_stability(S_des)
+    ug = calculate_unilateral_gains(S_des)
+    g0_db = ug.G0_db
+    gs_max = ug.GS_max_db
+    gl_max = ug.GL_max_db
+    gtu_max = ug.GTU_max_db
+
+    if not (np.isfinite(gs_max) and np.isfinite(gl_max)):
+        return []
+
+    req_match_db = float(target_gain_db) - g0_db
+    gs_low = max(0.0, req_match_db - gl_max + 0.02)
+    gs_high = min(gs_max - 0.02, req_match_db)
+
+    if float(target_gain_db) > gtu_max - 1e-3 or gs_low > gs_high + 1e-6:
+        # Không khả thi: trả về cấu hình tiệm cận cực đại
+        gs_pt = np.conj(S_des[0, 0]) if abs(S_des[0, 0]) < 0.98 else 0.0j
+        gl_pt = np.conj(S_des[1, 1]) if abs(S_des[1, 1]) < 0.98 else 0.0j
+        v_in, v_out = calculate_input_output_vswr(S_phys, gs_pt, gl_pt, bilateral=True)
+        gtu_val = calculate_unilateral_transducer_gain(S_phys, gs_pt, gl_pt)
+        gt_val = calculate_transducer_gain(S_phys, gs_pt, gl_pt)
+        rl_in = 20.0 * np.log10((v_in + 1.0) / max(1e-6, v_in - 1.0)) if v_in > 1.0001 else 80.0
+        return [SpecifiedGainCandidate(
+            gs_db=gs_max, gl_db=gl_max, gamma_s=gs_pt, gamma_l=gl_pt,
+            gtu_db=gtu_val, gt_db=gt_val, vswr_in=v_in, vswr_out=v_out, rl_in_db=rl_in,
+            feasible=False, label="Vượt G_TU,max",
+            note=f"G_target ({target_gain_db:.2f} dB) vượt quá G_TU,max ({gtu_max:.2f} dB)",
+        )]
+
+    # Sinh tập ứng viên GS: ưu tiên các mức chẵn 0.5 dB (như GS=2 dB, GL=1 dB trong Pozar Ex 12.4)
+    # trước, sau đó bổ sung phân bổ tỷ lệ cân bằng nếu khoảng giữa các mức thưa.
+    gs_candidates: List[Tuple[float, str]] = []
+    # 1. Các mức GS chẵn (0.0, 0.5, 1.0, 1.5, 2.0, ...)
+    for step_g in np.arange(0.0, gs_max, 0.5):
+        if gs_low - 1e-6 <= step_g <= gs_high + 1e-6:
+            gs_candidates.append((float(np.clip(step_g, gs_low, gs_high)), f"GS={step_g:.1f} dB"))
+    # 2. Các mức GL chẵn (0.0, 0.5, 1.0, ...) -> suy ra GS
+    for step_l in np.arange(0.0, gl_max, 0.5):
+        gs_from_l = req_match_db - step_l
+        if gs_low - 1e-6 <= gs_from_l <= gs_high + 1e-6:
+            gs_candidates.append((float(np.clip(gs_from_l, gs_low, gs_high)), f"GL={step_l:.1f} dB"))
+    # 3. Phân bổ tỷ lệ cân bằng theo GS,max / GL,max (làm phương án bổ sung nếu dải hẹp)
+    gs_prop = float(np.clip(req_match_db * (gs_max / max(1e-6, gs_max + gl_max)), gs_low, gs_high))
+    gs_candidates.append((gs_prop, "Phân bổ cân bằng"))
+
+    results: List[SpecifiedGainCandidate] = []
+    seen_gs: List[float] = []
+
+    for gs_val, tag in gs_candidates:
+        if any(abs(gs_val - prev) < 0.15 for prev in seen_gs) and results:
+            continue
+        gl_val = req_match_db - gs_val
+        if gl_val < -1e-6 or gl_val >= gl_max:
+            continue
+        gl_val = max(0.0, gl_val)
+
+        cs = calculate_unilateral_gain_circles(S_des[0, 0], gs_val, gs_max)
+        cl = calculate_unilateral_gain_circles(S_des[1, 1], gl_val, gl_max)
+
+        # Điểm gần tâm Smith nhất trên vòng tròn (|C| - R) theo cùng góc C
+        mag_s = max(0.0, abs(cs.center) - cs.radius)
+        mag_l = max(0.0, abs(cl.center) - cl.radius)
+        gamma_s = mag_s * np.exp(1j * np.angle(cs.center)) if abs(cs.center) > 1e-12 else 0.0j
+        gamma_l = mag_l * np.exp(1j * np.angle(cl.center)) if abs(cl.center) > 1e-12 else 0.0j
+
+        if abs(gamma_s) >= 0.98 or abs(gamma_l) >= 0.98:
+            continue
+        if not (stab.is_source_stable(gamma_s) and stab.is_load_stable(gamma_l)):
+            continue
+
+        v_in, v_out = calculate_input_output_vswr(S_phys, gamma_s, gamma_l, bilateral=True)
+        gtu_val = calculate_unilateral_transducer_gain(S_phys, gamma_s, gamma_l)
+        gt_val = calculate_transducer_gain(S_phys, gamma_s, gamma_l)
+        rl_in = 20.0 * np.log10((v_in + 1.0) / max(1e-6, v_in - 1.0)) if v_in > 1.0001 else 80.0
+
+        seen_gs.append(gs_val)
+        results.append(SpecifiedGainCandidate(
+            gs_db=float(gs_val),
+            gl_db=float(gl_val),
+            gamma_s=complex(gamma_s),
+            gamma_l=complex(gamma_l),
+            gtu_db=float(gtu_val),
+            gt_db=float(gt_val),
+            vswr_in=float(v_in),
+            vswr_out=float(v_out),
+            rl_in_db=float(rl_in),
+            feasible=True,
+            label=f"GS={gs_val:.2f} dB, GL={gl_val:.2f} dB ({tag})" if "dB" not in tag else f"GS={gs_val:.2f} dB, GL={gl_val:.2f} dB",
+            note="Đạt độ lợi chỉ định (tối thiểu phản xạ trên vòng tròn)",
+        ))
+
+    # Sắp xếp ưu tiên các điểm có |Gamma| nhỏ nhất (băng thông rộng nhất)
+    results.sort(key=lambda r: max(abs(r.gamma_s), abs(r.gamma_l)))
+    return results
+

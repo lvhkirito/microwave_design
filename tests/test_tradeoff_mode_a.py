@@ -44,10 +44,10 @@ def test_tradeoff_mode_a_unilateral_vs_bilateral_mode():
     from src.io.s2p_parser import TouchstoneParser
     from src.core.matching import optimize_gain_noise_vswr_tradeoff
 
-    ts = TouchstoneParser(os.path.join(DATA_DIR, "hxtr6102.s2p")).parse()
-    idx = int(np.argmin(np.abs(ts.frequencies - 2.5e9)))
+    ts = TouchstoneParser(os.path.join(DATA_DIR, "pozar_ex12_5.s2p")).parse()
+    idx = int(np.argmin(np.abs(ts.frequencies - 4.0e9)))
     S = ts.s_matrices[idx]
-    noise = ts.noise_data[0]  # 2.5 GHz noise block
+    noise = ts.noise_data[0]  # 4 GHz noise block (Pozar Ex 12.5)
 
     res_bi = optimize_gain_noise_vswr_tradeoff(
         S=S,
@@ -74,16 +74,16 @@ def test_tradeoff_mode_a_unilateral_vs_bilateral_mode():
     assert res_bi.nf_db <= 2.2 + 1e-3
     assert res_uni.nf_db <= 2.2 + 1e-3
     assert res_bi.vswr_in <= 3.5 + 1e-3
-    assert res_bi.gt_db > 10.0
-    assert res_uni.gt_db > 10.0
+    assert res_bi.gt_db > 8.0
+    assert res_uni.gt_db > 8.0
 
-    # Impossible constraint (F <= 2.2 AND VSWR_in <= 1.2) must honestly report feasible=False
+    # Impossible constraint (F <= 1.7 AND VSWR_in <= 1.2) must honestly report feasible=False
     res_infeasible = optimize_gain_noise_vswr_tradeoff(
         S=S,
         f_min_db=noise.fmin_db,
         gamma_opt=noise.gamma_opt,
         rn=noise.rn,
-        max_nf_db=2.2,
+        max_nf_db=1.7,
         max_vswr_in=1.2,
         max_vswr_out=1.2,
         bilateral=True,
@@ -91,28 +91,30 @@ def test_tradeoff_mode_a_unilateral_vs_bilateral_mode():
     assert res_infeasible.feasible is False
 
 
-def test_tradeoff_mode_a_conditionally_stable_bfp420():
-    """For K < 1 (BFP420 at 2.4 GHz), selected Gamma_S & Gamma_L must remain strictly in stable regions."""
+def test_tradeoff_mode_a_conditionally_stable_k_lt_1():
+    """
+    For K < 1, selected Gamma_S & Gamma_L must remain strictly in stable regions.
+    S-parameters: Pozar Ex 12.2 (K = 0.383). Noise parameters are borrowed from Pozar Ex 12.5 purely to
+    exercise the stable-region logic of the optimizer (Ex 12.2 provides no noise data).
+    """
     from src.io.s2p_parser import TouchstoneParser
     from src.core.stability import calculate_stability
     from src.core.matching import optimize_gain_noise_vswr_tradeoff
 
-    ts = TouchstoneParser(os.path.join(DATA_DIR, "bfp420.s2p")).parse()
-    idx = int(np.argmin(np.abs(ts.frequencies - 2.4e9)))
-    S = ts.s_matrices[idx]
-    noise = min(ts.noise_data, key=lambda n: abs(n.frequency - 2.4e9))
+    S = TouchstoneParser(os.path.join(DATA_DIR, "pozar_ex12_2.s2p")).parse().s_matrices[0]
+    noise = TouchstoneParser(os.path.join(DATA_DIR, "pozar_ex12_5.s2p")).parse().noise_data[0]
 
     stab = calculate_stability(S)
-    assert not stab.is_unconditionally_stable  # K < 1 at 2.4 GHz
+    assert not stab.is_unconditionally_stable  # K = 0.383 < 1
 
     res = optimize_gain_noise_vswr_tradeoff(
         S=S,
         f_min_db=noise.fmin_db,
         gamma_opt=noise.gamma_opt,
         rn=noise.rn,
-        max_nf_db=1.8,
-        max_vswr_in=2.5,
-        max_vswr_out=2.0,
+        max_nf_db=3.0,
+        max_vswr_in=5.0,
+        max_vswr_out=5.0,
         bilateral=True,
     )
 
